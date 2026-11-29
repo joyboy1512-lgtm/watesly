@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-11-29) — Restore translate toggle
+
+| Item | Value |
+|------|-------|
+| Commit | `bf17169` |
+| Alembic | `0079_messenger_accounts` |
+| Frontend | `0.33.42` |
+| Live assets | `index-DRZzVhyR.js`, `index-DD9_nHOC.css` |
+
 ### Production snapshot (2026-11-29) — ME translate languages
 
 | Item | Value |
