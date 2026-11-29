@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-11-29) — Composer footer same-row
+
+| Item | Value |
+|------|-------|
+| Commit | `e7931ff` |
+| Alembic | `0079_messenger_accounts` |
+| Frontend | `0.33.39` |
+| Live assets | `index-D3Ix2IoN.js`, `index-BFfPPd3e.css` |
+
 ### Production snapshot (2026-11-29) — Composer footer polish
 
 | Item | Value |
