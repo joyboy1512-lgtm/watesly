@@ -2542,43 +2542,45 @@ export default function InboxPage() {
           {!whisperMode && !isArchived && (
             <div className={`inbox-translate-bar${translateMode ? " is-open" : ""}`} aria-label="ترجمة وتحسين الإرسال">
               <div className="inbox-translate-row">
-                <select
-                  className="inbox-translate-rewrite"
-                  value=""
-                  aria-label="تحسين صياغة الرسالة"
-                  disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
-                  onChange={(e) => {
-                    const key = e.target.value;
-                    if (key) void applyComposerRewrite(key);
-                    e.currentTarget.value = "";
-                  }}
-                >
-                  <option value="">{rewritingDraft ? "جاري التحسين…" : "تحسين الصياغة"}</option>
-                  <option value="tone_professional">نبرة رسمية</option>
-                  <option value="tone_friendly">نبرة ودّية</option>
-                  <option value="tone_empathetic">نبرة متعاطفة</option>
-                  <option value="tone_straightforward">مختصر ومباشر</option>
-                  <option value="grammar">تصحيح إملائي</option>
-                  <option value="simplify">تبسيط اللغة</option>
-                </select>
-                <div className="inbox-translate-lang-wrap">
-                  <select
-                    className="inbox-translate-lang"
-                    value={translateTargetLang}
-                    onChange={(e) => {
-                      setTranslateTargetLang(e.target.value);
-                      setTranslatedDraft("");
-                    }}
-                    aria-label="لغة الترجمة"
-                    disabled={!selectedId || sending || translatingDraft || !translateMode}
-                    title={translateMode ? "لغة الترجمة" : "فعّل الترجمة أولاً"}
-                  >
-                    {TRANSLATE_TARGET_OPTIONS.map((item) => (
-                      <option key={item.value} value={item.value}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
+                <div className="inbox-translate-tools">
+                  <div className="inbox-translate-tools-top">
+                    <select
+                      className="inbox-translate-rewrite"
+                      value=""
+                      aria-label="تحسين صياغة الرسالة"
+                      disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
+                      onChange={(e) => {
+                        const key = e.target.value;
+                        if (key) void applyComposerRewrite(key);
+                        e.currentTarget.value = "";
+                      }}
+                    >
+                      <option value="">{rewritingDraft ? "جاري التحسين…" : "تحسين الصياغة"}</option>
+                      <option value="tone_professional">نبرة رسمية</option>
+                      <option value="tone_friendly">نبرة ودّية</option>
+                      <option value="tone_empathetic">نبرة متعاطفة</option>
+                      <option value="tone_straightforward">مختصر ومباشر</option>
+                      <option value="grammar">تصحيح إملائي</option>
+                      <option value="simplify">تبسيط اللغة</option>
+                    </select>
+                    <select
+                      className="inbox-translate-lang"
+                      value={translateTargetLang}
+                      onChange={(e) => {
+                        setTranslateTargetLang(e.target.value);
+                        setTranslatedDraft("");
+                      }}
+                      aria-label="لغة الترجمة"
+                      disabled={!selectedId || sending || translatingDraft || !translateMode}
+                      title={translateMode ? "لغة الترجمة" : "فعّل الترجمة أولاً"}
+                    >
+                      {TRANSLATE_TARGET_OPTIONS.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   {translateMode && (
                     <button
                       type="button"
