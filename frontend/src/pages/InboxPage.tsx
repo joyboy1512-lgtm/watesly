@@ -2561,8 +2561,37 @@ export default function InboxPage() {
                   <option value="grammar">تصحيح إملائي</option>
                   <option value="simplify">تبسيط اللغة</option>
                 </select>
-                <label className="inbox-translate-toggle">
-                  <span>ترجمة قبل الإرسال</span>
+                <div className="inbox-translate-lang-wrap">
+                  <select
+                    className="inbox-translate-lang"
+                    value={translateTargetLang}
+                    onChange={(e) => {
+                      setTranslateTargetLang(e.target.value);
+                      setTranslatedDraft("");
+                    }}
+                    aria-label="لغة الترجمة"
+                    disabled={!selectedId || sending || translatingDraft || !translateMode}
+                    title={translateMode ? "لغة الترجمة" : "فعّل الترجمة أولاً"}
+                  >
+                    {TRANSLATE_TARGET_OPTIONS.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                  {translateMode && (
+                    <button
+                      type="button"
+                      className="inbox-translate-action"
+                      onClick={() => void translateComposerDraft()}
+                      disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
+                    >
+                      {translatingDraft ? "جاري الترجمة…" : "ترجم الآن"}
+                    </button>
+                  )}
+                </div>
+                <label className="inbox-translate-toggle" title="ترجمة قبل الإرسال">
+                  <span>ترجمة</span>
                   <input
                     type="checkbox"
                     checked={translateMode}
@@ -2575,35 +2604,9 @@ export default function InboxPage() {
                 </label>
               </div>
               {translateMode && (
-                <div className="inbox-translate-lang-stack">
-                  <select
-                    className="inbox-translate-lang"
-                    value={translateTargetLang}
-                    onChange={(e) => {
-                      setTranslateTargetLang(e.target.value);
-                      setTranslatedDraft("");
-                    }}
-                    aria-label="لغة الترجمة"
-                    disabled={!selectedId || sending || translatingDraft}
-                  >
-                    {TRANSLATE_TARGET_OPTIONS.map((item) => (
-                      <option key={item.value} value={item.value}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="inbox-translate-action"
-                    onClick={() => void translateComposerDraft()}
-                    disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
-                  >
-                    {translatingDraft ? "جاري الترجمة…" : "ترجم الآن"}
-                  </button>
-                  <small className="inbox-translate-hint">
-                    عند التفعيل يُرسل النص المترجم فقط — وبدون التفعيل يُرسل النص الأصلي.
-                  </small>
-                </div>
+                <small className="inbox-translate-hint">
+                  عند التفعيل يُرسل النص المترجم فقط — وبدون التفعيل يُرسل النص الأصلي.
+                </small>
               )}
             </div>
           )}
