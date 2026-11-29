@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "e7931ff",
-    "git_commit_message": "Merge composer footer same-row alignment",
+    "git_commit": "fcecf1d",
+    "git_commit_message": "Merge composer controls swap and button enlarge",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.39",
+    "frontend_version": "0.33.40",
     "live_assets": {
-      "js": "index-D3Ix2IoN.js",
-      "css": "index-BFfPPd3e.css"
+      "js": "index-D2mB13YJ.js",
+      "css": "index-BUJUx8y9.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.39",
+    "frontend": "0.33.40",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "e7931ff",
-  "notes": "Composer footer: whisper/tools/translate on one baseline"
+  "commit": "fcecf1d",
+  "notes": "Swap rewrite/translate order; enlarge replies and whisper buttons slightly"
 }
