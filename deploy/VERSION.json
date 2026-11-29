@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "6791f85",
-    "git_commit_message": "Merge composer footer compact spacing",
+    "git_commit": "078c4d2",
+    "git_commit_message": "Merge composer footer balanced layout",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.36",
+    "frontend_version": "0.33.37",
     "live_assets": {
-      "js": "index-CLw6TZiM.js",
-      "css": "index-BXwIk6eo.css"
+      "js": "index-CzTaCfza.js",
+      "css": "index-BYlfcSJT.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.36",
+    "frontend": "0.33.37",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "6791f85",
-  "notes": "Compact green inbox composer footer: whisper/translate bars and spacing"
+  "commit": "078c4d2",
+  "notes": "Composer footer: translate beside tools; whisper/status centered"
 }
