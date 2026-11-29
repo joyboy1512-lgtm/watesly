@@ -4897,9 +4897,22 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .inbox-translate-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: 4px 6px;
+}
+.inbox-translate-lang-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 132px;
+}
+.inbox-translate-lang-stack select {
+  width: 100%;
+}
+.inbox-translate-lang-stack .inbox-translate-action {
+  width: 100%;
 }
 .inbox-translate-toggle {
   display: inline-flex;

@@ -92,6 +92,19 @@ const CHANNEL_TYPE_SHORT: Record<string, string> = {
   telegram: "TG",
   messenger: "MSG"
 };
+/** Top languages commonly used across the Middle East (max 10). */
+const TRANSLATE_TARGET_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "ar", label: "العربية" },
+  { value: "en", label: "English" },
+  { value: "fr", label: "Français" },
+  { value: "ur", label: "اردو" },
+  { value: "hi", label: "हिन्दी" },
+  { value: "fa", label: "فارسی" },
+  { value: "tr", label: "Türkçe" },
+  { value: "bn", label: "বাংলা" },
+  { value: "tl", label: "Filipino" },
+  { value: "ml", label: "മലയാളം" }
+];
 
 export default function InboxPage() {
   const { t } = useTranslation();
@@ -193,7 +206,7 @@ export default function InboxPage() {
   const [composerMoreOpen, setComposerMoreOpen] = useState(false);
   const [whisperMode, setWhisperMode] = useState(false);
   const [translateMode, setTranslateMode] = useState(false);
-  const [translateTargetLang, setTranslateTargetLang] = useState<"en" | "fr" | "ur" | "hi">("en");
+  const [translateTargetLang, setTranslateTargetLang] = useState("en");
   const [translatedDraft, setTranslatedDraft] = useState("");
   const [translatingDraft, setTranslatingDraft] = useState(false);
   const [rewritePromptKey, setRewritePromptKey] = useState("");
@@ -2548,20 +2561,31 @@ export default function InboxPage() {
                   <option value="simplify">تبسيط اللغة</option>
                 </select>
                 {translateMode && (
-                  <select
-                    value={translateTargetLang}
-                    onChange={(e) => {
-                      setTranslateTargetLang(e.target.value as "en" | "fr" | "ur" | "hi");
-                      setTranslatedDraft("");
-                    }}
-                    aria-label="لغة الترجمة"
-                    disabled={!selectedId || sending || translatingDraft}
-                  >
-                    <option value="en">English</option>
-                    <option value="fr">Français</option>
-                    <option value="ur">اردو</option>
-                    <option value="hi">हिन्दी</option>
-                  </select>
+                  <div className="inbox-translate-lang-stack">
+                    <select
+                      value={translateTargetLang}
+                      onChange={(e) => {
+                        setTranslateTargetLang(e.target.value);
+                        setTranslatedDraft("");
+                      }}
+                      aria-label="لغة الترجمة"
+                      disabled={!selectedId || sending || translatingDraft}
+                    >
+                      {TRANSLATE_TARGET_OPTIONS.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="inbox-translate-action"
+                      onClick={() => void translateComposerDraft()}
+                      disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
+                    >
+                      {translatingDraft ? "جاري الترجمة…" : "ترجم الآن"}
+                    </button>
+                  </div>
                 )}
                 <label className="inbox-translate-toggle">
                   <span>ترجمة قبل الإرسال</span>
@@ -2576,16 +2600,6 @@ export default function InboxPage() {
                   />
                 </label>
               </div>
-              {translateMode && (
-                <button
-                  type="button"
-                  className="inbox-translate-action"
-                  onClick={() => void translateComposerDraft()}
-                  disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
-                >
-                  {translatingDraft ? "جاري الترجمة…" : "ترجم الآن"}
-                </button>
-              )}
               {translateMode && (
                 <small className="inbox-translate-hint">
                   عند التفعيل يُرسل النص المترجم فقط — وبدون التفعيل يُرسل النص الأصلي.
