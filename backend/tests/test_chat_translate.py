@@ -4,7 +4,19 @@ from app.services.llm_client import LLMError, TRANSLATE_LANG_NAMES, translate_te
 
 
 def test_translate_langs_cover_arab_world_needs():
-    assert set(TRANSLATE_LANG_NAMES) >= {"ar", "en", "fr", "ur", "hi"}
+    assert set(TRANSLATE_LANG_NAMES) >= {
+        "ar",
+        "en",
+        "fr",
+        "ur",
+        "hi",
+        "fa",
+        "tr",
+        "bn",
+        "tl",
+        "ml",
+    }
+    assert len(TRANSLATE_LANG_NAMES) == 10
 
 
 @pytest.mark.asyncio

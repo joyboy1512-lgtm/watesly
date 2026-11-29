@@ -139,6 +139,11 @@ TRANSLATE_LANG_NAMES: dict[str, str] = {
     "fr": "French",
     "ur": "Urdu",
     "hi": "Hindi",
+    "fa": "Persian",
+    "tr": "Turkish",
+    "bn": "Bengali",
+    "tl": "Filipino",
+    "ml": "Malayalam",
 }
 
 REWRITE_PROMPTS: dict[str, str] = {
