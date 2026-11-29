@@ -4803,10 +4803,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .inbox-send-mode-tab {
   border: 1px solid transparent;
   border-radius: 999px;
-  padding: 3px 10px;
+  padding: 4px 12px;
   display: inline-flex;
   align-items: baseline;
-  gap: 4px;
+  gap: 5px;
   text-align: start;
   cursor: pointer;
   background: rgba(255, 255, 255, 0.88);
@@ -4815,15 +4815,15 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
 }
 .inbox-send-mode-tab strong {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.1;
 }
 .inbox-send-mode-tab span {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   opacity: 0.78;
-  line-height: 1.15;
+  line-height: 1.1;
 }
 .inbox-send-mode-tab--customer {
   border-color: color-mix(in srgb, var(--primary) 35%, transparent);
@@ -12768,9 +12768,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   background: var(--panel);
   color: var(--text);
   border-radius: 8px;
-  padding: 4px 8px;
-  font-size: 12px;
-  line-height: 1.2;
+  padding: 4px 11px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
 }
 .chat-composer-shell .composer-tool-btn {
   background: rgba(255, 255, 255, 0.92);
