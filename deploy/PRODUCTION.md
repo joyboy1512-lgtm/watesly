@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-11-29) — Compact translate label
+
+| Item | Value |
+|------|-------|
+| Commit | `92b623b` |
+| Alembic | `0079_messenger_accounts` |
+| Frontend | `0.33.44` |
+| Live assets | `index-DLhhel8K.js`, `index-DcYCq-61.css` |
+
 ### Production snapshot (2026-11-29) — Fix translate layout
 
 | Item | Value |
