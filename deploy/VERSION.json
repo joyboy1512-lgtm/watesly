@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "bf17169",
-    "git_commit_message": "Merge restore translate-before-send toggle position",
+    "git_commit": "05ea33a",
+    "git_commit_message": "Merge fix for translate-mode composer layout break",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.42",
+    "frontend_version": "0.33.43",
     "live_assets": {
-      "js": "index-DRZzVhyR.js",
-      "css": "index-DD9_nHOC.css"
+      "js": "index-AfBTV9Wq.js",
+      "css": "index-COh966Ki.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.42",
+    "frontend": "0.33.43",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "bf17169",
-  "notes": "Restore ترجمة قبل الإرسال on rewrite/lang row; Translate under language"
+  "commit": "05ea33a",
+  "notes": "Fix composer footer overflow when translate mode is enabled"
 }
