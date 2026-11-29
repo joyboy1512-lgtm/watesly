@@ -1,6 +1,6 @@
 {
   "product": "Watesly",
-  "updated_at": "2026-11-28",
+  "updated_at": "2026-11-29",
   "production": {
     "domain": "watesly.com",
     "api": "https://api.watesly.com",
@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "d12d620",
-    "git_commit_message": "Merge wave6 channels into production-unified",
+    "git_commit": "c66482d",
+    "git_commit_message": "Merge remove respond.io competitor mentions",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.34",
+    "frontend_version": "0.33.35",
     "live_assets": {
-      "js": "index-CbFTouS0.js",
+      "js": "index-pRr0mSUy.js",
       "css": "index-CymK3SO2.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.34",
+    "frontend": "0.33.35",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "d12d620",
-  "notes": "Wave 6: live Messenger, usable Web Chat, cross-channel merge, inbox channel badges"
+  "commit": "c66482d",
+  "notes": "Remove competitor respond.io mentions from 24h window and WhatsApp connect copy"
 }

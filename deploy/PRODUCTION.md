@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-11-29) — Remove respond.io mentions
+
+| Item | Value |
+|------|-------|
+| Commit | `c66482d` |
+| Alembic | `0079_messenger_accounts` |
+| Frontend | `0.33.35` |
+| Live assets | `index-pRr0mSUy.js`, `index-CymK3SO2.css` |
+
 ### Production snapshot (2026-11-28) — Wave6 channels
 
 | Item | Value |
