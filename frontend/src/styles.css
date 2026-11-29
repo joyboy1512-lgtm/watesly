@@ -4899,34 +4899,44 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   box-sizing: border-box;
 }
 .inbox-translate-bar.is-open {
-  width: min(100%, 280px);
+  width: max-content;
+  max-width: min(100%, 360px);
 }
 .inbox-translate-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: 4px 6px;
   max-width: 100%;
 }
-.inbox-translate-lang-stack {
+.inbox-translate-lang-wrap {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
-  width: 100%;
-  max-width: 100%;
+  width: 108px;
+  max-width: 108px;
+  flex: 0 0 108px;
   box-sizing: border-box;
 }
-.inbox-translate-lang-stack .inbox-translate-lang,
-.inbox-translate-lang-stack .inbox-translate-action {
+.inbox-translate-lang {
   width: 100%;
+  min-height: 26px !important;
+  max-width: 100%;
+  border-radius: 7px !important;
+  padding: 1px 4px !important;
+  font-size: 11px !important;
+  font-weight: 700;
   box-sizing: border-box;
+}
+.inbox-translate-lang:disabled {
+  opacity: 0.55;
 }
 .inbox-translate-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 11px;
   font-weight: 800;
   color: #fff;
@@ -4935,6 +4945,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 999px;
   padding: 3px 8px 3px 6px;
+  white-space: nowrap;
 }
 .inbox-translate-toggle input {
   width: 14px;
@@ -4959,15 +4970,17 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .inbox-translate-action {
   border: 0;
   border-radius: 999px;
-  min-height: 30px;
-  padding: 4px 16px;
+  min-height: 26px;
+  padding: 3px 10px;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   color: #053b33;
   background: linear-gradient(135deg, #d9fdd3 0%, #25d366 55%, #128c7e 100%);
   box-shadow: 0 2px 8px rgba(7, 94, 84, 0.22);
   cursor: pointer;
+  width: 100%;
+  box-sizing: border-box;
 }
 .inbox-translate-action:hover:not(:disabled) {
   filter: brightness(1.04);
