@@ -2540,8 +2540,8 @@ export default function InboxPage() {
             </div>
           )}
           {!whisperMode && !isArchived && (
-            <div className="inbox-translate-bar" aria-label="ترجمة وتحسين الإرسال">
-              <div className={`inbox-translate-row${translateMode ? " is-open" : ""}`}>
+            <div className={`inbox-translate-bar${translateMode ? " is-open" : ""}`} aria-label="ترجمة وتحسين الإرسال">
+              <div className="inbox-translate-row">
                 <select
                   className="inbox-translate-rewrite"
                   value=""
@@ -2561,7 +2561,21 @@ export default function InboxPage() {
                   <option value="grammar">تصحيح إملائي</option>
                   <option value="simplify">تبسيط اللغة</option>
                 </select>
-                {translateMode && (
+                <label className="inbox-translate-toggle">
+                  <span>ترجمة قبل الإرسال</span>
+                  <input
+                    type="checkbox"
+                    checked={translateMode}
+                    onChange={(e) => {
+                      setTranslateMode(e.target.checked);
+                      if (!e.target.checked) setTranslatedDraft("");
+                    }}
+                    disabled={!selectedId || sending}
+                  />
+                </label>
+              </div>
+              {translateMode && (
+                <div className="inbox-translate-lang-stack">
                   <select
                     className="inbox-translate-lang"
                     value={translateTargetLang}
@@ -2578,20 +2592,6 @@ export default function InboxPage() {
                       </option>
                     ))}
                   </select>
-                )}
-                <label className="inbox-translate-toggle">
-                  <span>ترجمة قبل الإرسال</span>
-                  <input
-                    type="checkbox"
-                    checked={translateMode}
-                    onChange={(e) => {
-                      setTranslateMode(e.target.checked);
-                      if (!e.target.checked) setTranslatedDraft("");
-                    }}
-                    disabled={!selectedId || sending}
-                  />
-                </label>
-                {translateMode && (
                   <button
                     type="button"
                     className="inbox-translate-action"
@@ -2600,12 +2600,10 @@ export default function InboxPage() {
                   >
                     {translatingDraft ? "جاري الترجمة…" : "ترجم الآن"}
                   </button>
-                )}
-              </div>
-              {translateMode && (
-                <small className="inbox-translate-hint">
-                  عند التفعيل يُرسل النص المترجم فقط — وبدون التفعيل يُرسل النص الأصلي.
-                </small>
+                  <small className="inbox-translate-hint">
+                    عند التفعيل يُرسل النص المترجم فقط — وبدون التفعيل يُرسل النص الأصلي.
+                  </small>
+                </div>
               )}
             </div>
           )}
