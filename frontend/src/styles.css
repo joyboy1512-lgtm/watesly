@@ -4897,21 +4897,34 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .inbox-translate-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-end;
   gap: 4px 6px;
 }
-.inbox-translate-lang-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  min-width: 132px;
+.inbox-translate-row.is-open {
+  display: grid;
+  grid-template-columns: auto minmax(132px, max-content) auto;
+  grid-template-areas:
+    "rewrite lang toggle"
+    ". action .";
+  align-items: center;
+  justify-content: end;
+  column-gap: 6px;
+  row-gap: 4px;
 }
-.inbox-translate-lang-stack select {
+.inbox-translate-row.is-open .inbox-translate-rewrite {
+  grid-area: rewrite;
+}
+.inbox-translate-row.is-open .inbox-translate-lang {
+  grid-area: lang;
   width: 100%;
 }
-.inbox-translate-lang-stack .inbox-translate-action {
+.inbox-translate-row.is-open .inbox-translate-toggle {
+  grid-area: toggle;
+  align-self: center;
+}
+.inbox-translate-row.is-open .inbox-translate-action {
+  grid-area: action;
   width: 100%;
 }
 .inbox-translate-toggle {
