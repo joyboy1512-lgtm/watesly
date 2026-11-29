@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "05ea33a",
-    "git_commit_message": "Merge fix for translate-mode composer layout break",
+    "git_commit": "92b623b",
+    "git_commit_message": "Merge compact translate label and language placement",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.43",
+    "frontend_version": "0.33.44",
     "live_assets": {
-      "js": "index-AfBTV9Wq.js",
-      "css": "index-COh966Ki.css"
+      "js": "index-DLhhel8K.js",
+      "css": "index-DcYCq-61.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.43",
+    "frontend": "0.33.44",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "05ea33a",
-  "notes": "Fix composer footer overflow when translate mode is enabled"
+  "commit": "92b623b",
+  "notes": "ترجمة label; compact language select between rewrite and translate"
 }
