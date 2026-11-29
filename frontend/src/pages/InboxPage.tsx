@@ -2529,34 +2529,6 @@ export default function InboxPage() {
           {!whisperMode && !isArchived && (
             <div className="inbox-translate-bar" aria-label="ترجمة وتحسين الإرسال">
               <div className="inbox-translate-row">
-                <label className="inbox-translate-toggle">
-                  <span>ترجمة قبل الإرسال</span>
-                  <input
-                    type="checkbox"
-                    checked={translateMode}
-                    onChange={(e) => {
-                      setTranslateMode(e.target.checked);
-                      if (!e.target.checked) setTranslatedDraft("");
-                    }}
-                    disabled={!selectedId || sending}
-                  />
-                </label>
-                {translateMode && (
-                  <select
-                    value={translateTargetLang}
-                    onChange={(e) => {
-                      setTranslateTargetLang(e.target.value as "en" | "fr" | "ur" | "hi");
-                      setTranslatedDraft("");
-                    }}
-                    aria-label="لغة الترجمة"
-                    disabled={!selectedId || sending || translatingDraft}
-                  >
-                    <option value="en">English</option>
-                    <option value="fr">Français</option>
-                    <option value="ur">اردو</option>
-                    <option value="hi">हिन्दी</option>
-                  </select>
-                )}
                 <select
                   value=""
                   aria-label="تحسين صياغة الرسالة"
@@ -2575,6 +2547,34 @@ export default function InboxPage() {
                   <option value="grammar">تصحيح إملائي</option>
                   <option value="simplify">تبسيط اللغة</option>
                 </select>
+                {translateMode && (
+                  <select
+                    value={translateTargetLang}
+                    onChange={(e) => {
+                      setTranslateTargetLang(e.target.value as "en" | "fr" | "ur" | "hi");
+                      setTranslatedDraft("");
+                    }}
+                    aria-label="لغة الترجمة"
+                    disabled={!selectedId || sending || translatingDraft}
+                  >
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                    <option value="ur">اردو</option>
+                    <option value="hi">हिन्दी</option>
+                  </select>
+                )}
+                <label className="inbox-translate-toggle">
+                  <span>ترجمة قبل الإرسال</span>
+                  <input
+                    type="checkbox"
+                    checked={translateMode}
+                    onChange={(e) => {
+                      setTranslateMode(e.target.checked);
+                      if (!e.target.checked) setTranslatedDraft("");
+                    }}
+                    disabled={!selectedId || sending}
+                  />
+                </label>
               </div>
               {translateMode && (
                 <button
