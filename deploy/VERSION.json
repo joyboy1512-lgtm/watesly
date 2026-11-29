@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "92b623b",
-    "git_commit_message": "Merge compact translate label and language placement",
+    "git_commit": "4006c91",
+    "git_commit_message": "Merge translate button midpoint alignment",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.44",
+    "frontend_version": "0.33.45",
     "live_assets": {
-      "js": "index-DLhhel8K.js",
-      "css": "index-DcYCq-61.css"
+      "js": "index-CD3ZZ0Qs.js",
+      "css": "index-FkmKbk8G.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.44",
+    "frontend": "0.33.45",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "92b623b",
-  "notes": "ترجمة label; compact language select between rewrite and translate"
+  "commit": "4006c91",
+  "notes": "ترجم الآن centered under midpoint of تحسين الصياغة and language select"
 }
