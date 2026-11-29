@@ -1481,7 +1481,7 @@ export default function WhatsAppConnectPage() {
           {embeddedConfig.data?.enabled ? (
             <section className="card admin-form-card">
               <h2>Embedded Signup — Meta</h2>
-              <p className="hint-text">ربط بضغطة واحدة عبر Meta Business (مثل respond.io).</p>
+              <p className="hint-text">ربط بضغطة واحدة عبر Meta Business.</p>
               <div className="stack-form">
                 <label className="field-label">
                   <span>قناة WhatsApp</span>
