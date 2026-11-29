@@ -2122,7 +2122,7 @@ export default function InboxPage() {
         {windowClosed && selectedId && !isArchived && (
           <div className="service-window-banner">
             <strong>⏱ انتهت نافذة خدمة 24 ساعة</strong>
-            <p>لا يمكن إرسال رسائل نصية حرة. استخدم قالب WhatsApp معتمد للمتابعة — كما في respond.io.</p>
+            <p>لا يمكن إرسال رسائل نصية حرة. استخدم قالب WhatsApp معتمد للمتابعة.</p>
           </div>
         )}
         {aiSuggestion && selectedId && !windowClosed && !isArchived && (
