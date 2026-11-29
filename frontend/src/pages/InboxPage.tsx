@@ -2350,43 +2350,6 @@ export default function InboxPage() {
               <code dir="ltr">{slashHint.shortcut}</code>
             </div>
           )}
-          {canCoach && (
-            <div className="inbox-send-mode" aria-live="polite">
-              <div className="inbox-send-mode-tabs" role="tablist" aria-label="وضع الإرسال">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={!whisperMode}
-                  className={`inbox-send-mode-tab inbox-send-mode-tab--customer${!whisperMode ? " active" : ""}`}
-                  onClick={() => setWhisperMode(false)}
-                >
-                  <strong>للعميل</strong>
-                  <span>واتساب ظاهر</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={whisperMode}
-                  className={`inbox-send-mode-tab inbox-send-mode-tab--whisper${whisperMode ? " active" : ""}`}
-                  onClick={() => {
-                    setWhisperMode(true);
-                    setTranslateMode(false);
-                  }}
-                >
-                  <strong>همس موظف</strong>
-                  <span>داخلي فقط</span>
-                </button>
-              </div>
-              <div
-                className={`inbox-send-mode-banner${whisperMode ? " is-whisper" : " is-customer"}`}
-                role="status"
-              >
-                {whisperMode
-                  ? "الحالة الآن: همس داخلي للموظف — لا يُرسل لواتساب ولا يراه العميل"
-                  : "الحالة الآن: رسالة للعميل عبر واتساب"}
-              </div>
-            </div>
-          )}
           <div className="composer-controls-row">
           <div className="composer-toolbar" role="toolbar" aria-label="أدوات الكتابة">
             <button
@@ -2526,6 +2489,43 @@ export default function InboxPage() {
               )}
             </div>
           </div>
+          {canCoach && (
+            <div className="inbox-send-mode" aria-live="polite">
+              <div className="inbox-send-mode-tabs" role="tablist" aria-label="وضع الإرسال">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!whisperMode}
+                  className={`inbox-send-mode-tab inbox-send-mode-tab--customer${!whisperMode ? " active" : ""}`}
+                  onClick={() => setWhisperMode(false)}
+                >
+                  <strong>للعميل</strong>
+                  <span>واتساب ظاهر</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={whisperMode}
+                  className={`inbox-send-mode-tab inbox-send-mode-tab--whisper${whisperMode ? " active" : ""}`}
+                  onClick={() => {
+                    setWhisperMode(true);
+                    setTranslateMode(false);
+                  }}
+                >
+                  <strong>همس موظف</strong>
+                  <span>داخلي فقط</span>
+                </button>
+              </div>
+              <div
+                className={`inbox-send-mode-banner${whisperMode ? " is-whisper" : " is-customer"}`}
+                role="status"
+              >
+                {whisperMode
+                  ? "الحالة الآن: همس داخلي للموظف — لا يُرسل لواتساب ولا يراه العميل"
+                  : "الحالة الآن: رسالة للعميل عبر واتساب"}
+              </div>
+            </div>
+          )}
           {!whisperMode && !isArchived && (
             <div className="inbox-translate-bar" aria-label="ترجمة وتحسين الإرسال">
               <div className="inbox-translate-row">

@@ -4785,11 +4785,11 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 2px;
   width: 100%;
   margin: 0;
-  padding: 0 2px 2px;
+  padding: 0;
 }
 .inbox-send-mode-tabs {
   display: flex;
@@ -12711,29 +12711,57 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   font: inherit;
 }
 .composer-controls-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px 12px;
   width: 100%;
+}
+.composer-controls-row:not(:has(.inbox-send-mode)) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .composer-toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
+  justify-self: start;
 }
 .chat-composer-shell .composer-toolbar {
   gap: 4px;
 }
-.chat-composer-shell .composer-controls-row .inbox-translate-bar {
-  flex: 1 1 auto;
-  min-width: min(100%, 220px);
+.composer-controls-row .inbox-send-mode {
+  justify-self: center;
+  width: auto;
+  max-width: 100%;
+  padding: 0;
+}
+.composer-controls-row .inbox-translate-bar {
+  justify-self: end;
+  margin-inline-start: 0;
+  min-width: 0;
 }
 .chat-composer-shell .composer-controls-row .inbox-translate-hint {
   width: 100%;
   text-align: end;
+}
+@media (max-width: 900px) {
+  .composer-controls-row {
+    grid-template-columns: 1fr;
+    justify-items: stretch;
+  }
+  .composer-toolbar,
+  .composer-controls-row .inbox-send-mode,
+  .composer-controls-row .inbox-translate-bar {
+    justify-self: stretch;
+  }
+  .composer-controls-row .inbox-send-mode {
+    align-items: flex-start;
+  }
+  .composer-controls-row .inbox-send-mode-tabs,
+  .composer-controls-row .inbox-send-mode-banner {
+    margin-inline: 0;
+  }
 }
 .composer-tool-btn {
   border: 1px solid var(--line);
