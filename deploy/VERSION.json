@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "fcecf1d",
-    "git_commit_message": "Merge composer controls swap and button enlarge",
+    "git_commit": "3a1cf4e",
+    "git_commit_message": "Merge Middle East translate languages expansion",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.40",
+    "frontend_version": "0.33.41",
     "live_assets": {
-      "js": "index-D2mB13YJ.js",
-      "css": "index-BUJUx8y9.css"
+      "js": "index-1It7aYBx.js",
+      "css": "index-DQDipPNZ.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.40",
+    "frontend": "0.33.41",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "fcecf1d",
-  "notes": "Swap rewrite/translate order; enlarge replies and whisper buttons slightly"
+  "commit": "3a1cf4e",
+  "notes": "Ten Middle East translate languages; Translate button under language select"
 }
