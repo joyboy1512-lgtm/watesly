@@ -2350,6 +2350,43 @@ export default function InboxPage() {
               <code dir="ltr">{slashHint.shortcut}</code>
             </div>
           )}
+          {canCoach && (
+            <div className="inbox-send-mode" aria-live="polite">
+              <div className="inbox-send-mode-tabs" role="tablist" aria-label="وضع الإرسال">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!whisperMode}
+                  className={`inbox-send-mode-tab inbox-send-mode-tab--customer${!whisperMode ? " active" : ""}`}
+                  onClick={() => setWhisperMode(false)}
+                >
+                  <strong>للعميل</strong>
+                  <span>واتساب ظاهر</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={whisperMode}
+                  className={`inbox-send-mode-tab inbox-send-mode-tab--whisper${whisperMode ? " active" : ""}`}
+                  onClick={() => {
+                    setWhisperMode(true);
+                    setTranslateMode(false);
+                  }}
+                >
+                  <strong>همس موظف</strong>
+                  <span>داخلي فقط</span>
+                </button>
+              </div>
+              <div
+                className={`inbox-send-mode-banner${whisperMode ? " is-whisper" : " is-customer"}`}
+                role="status"
+              >
+                {whisperMode
+                  ? "الحالة الآن: همس داخلي للموظف — لا يُرسل لواتساب ولا يراه العميل"
+                  : "الحالة الآن: رسالة للعميل عبر واتساب"}
+              </div>
+            </div>
+          )}
           <div className="composer-controls-row">
           <div className="composer-toolbar" role="toolbar" aria-label="أدوات الكتابة">
             <button
@@ -2491,20 +2528,20 @@ export default function InboxPage() {
           </div>
           {!whisperMode && !isArchived && (
             <div className="inbox-translate-bar" aria-label="ترجمة وتحسين الإرسال">
-              <label className="inbox-translate-toggle">
-                <input
-                  type="checkbox"
-                  checked={translateMode}
-                  onChange={(e) => {
-                    setTranslateMode(e.target.checked);
-                    if (!e.target.checked) setTranslatedDraft("");
-                  }}
-                  disabled={!selectedId || sending}
-                />
-                <span>ترجمة قبل الإرسال</span>
-              </label>
-              {translateMode && (
-                <>
+              <div className="inbox-translate-row">
+                <label className="inbox-translate-toggle">
+                  <span>ترجمة قبل الإرسال</span>
+                  <input
+                    type="checkbox"
+                    checked={translateMode}
+                    onChange={(e) => {
+                      setTranslateMode(e.target.checked);
+                      if (!e.target.checked) setTranslatedDraft("");
+                    }}
+                    disabled={!selectedId || sending}
+                  />
+                </label>
+                {translateMode && (
                   <select
                     value={translateTargetLang}
                     onChange={(e) => {
@@ -2519,34 +2556,36 @@ export default function InboxPage() {
                     <option value="ur">اردو</option>
                     <option value="hi">हिन्दी</option>
                   </select>
-                  <button
-                    type="button"
-                    className="secondary-button compact"
-                    onClick={() => void translateComposerDraft()}
-                    disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
-                  >
-                    {translatingDraft ? "جاري الترجمة…" : "ترجم"}
-                  </button>
-                </>
+                )}
+                <select
+                  value=""
+                  aria-label="تحسين صياغة الرسالة"
+                  disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
+                  onChange={(e) => {
+                    const key = e.target.value;
+                    if (key) void applyComposerRewrite(key);
+                    e.currentTarget.value = "";
+                  }}
+                >
+                  <option value="">{rewritingDraft ? "جاري التحسين…" : "تحسين الصياغة"}</option>
+                  <option value="tone_professional">نبرة رسمية</option>
+                  <option value="tone_friendly">نبرة ودّية</option>
+                  <option value="tone_empathetic">نبرة متعاطفة</option>
+                  <option value="tone_straightforward">مختصر ومباشر</option>
+                  <option value="grammar">تصحيح إملائي</option>
+                  <option value="simplify">تبسيط اللغة</option>
+                </select>
+              </div>
+              {translateMode && (
+                <button
+                  type="button"
+                  className="inbox-translate-action"
+                  onClick={() => void translateComposerDraft()}
+                  disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
+                >
+                  {translatingDraft ? "جاري الترجمة…" : "ترجم الآن"}
+                </button>
               )}
-              <select
-                value=""
-                aria-label="تحسين صياغة الرسالة"
-                disabled={!selectedId || !text.trim() || sending || translatingDraft || rewritingDraft}
-                onChange={(e) => {
-                  const key = e.target.value;
-                  if (key) void applyComposerRewrite(key);
-                  e.currentTarget.value = "";
-                }}
-              >
-                <option value="">{rewritingDraft ? "جاري التحسين…" : "تحسين الصياغة"}</option>
-                <option value="tone_professional">نبرة رسمية</option>
-                <option value="tone_friendly">نبرة ودّية</option>
-                <option value="tone_empathetic">نبرة متعاطفة</option>
-                <option value="tone_straightforward">مختصر ومباشر</option>
-                <option value="grammar">تصحيح إملائي</option>
-                <option value="simplify">تبسيط اللغة</option>
-              </select>
               {translateMode && (
                 <small className="inbox-translate-hint">
                   عند التفعيل يُرسل النص المترجم فقط — وبدون التفعيل يُرسل النص الأصلي.
@@ -2555,43 +2594,6 @@ export default function InboxPage() {
             </div>
           )}
           </div>
-          {canCoach && (
-            <div className="inbox-send-mode" aria-live="polite">
-              <div className="inbox-send-mode-tabs" role="tablist" aria-label="وضع الإرسال">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={!whisperMode}
-                  className={`inbox-send-mode-tab inbox-send-mode-tab--customer${!whisperMode ? " active" : ""}`}
-                  onClick={() => setWhisperMode(false)}
-                >
-                  <strong>للعميل</strong>
-                  <span>واتساب ظاهر</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={whisperMode}
-                  className={`inbox-send-mode-tab inbox-send-mode-tab--whisper${whisperMode ? " active" : ""}`}
-                  onClick={() => {
-                    setWhisperMode(true);
-                    setTranslateMode(false);
-                  }}
-                >
-                  <strong>همس موظف</strong>
-                  <span>داخلي فقط</span>
-                </button>
-              </div>
-              <div
-                className={`inbox-send-mode-banner${whisperMode ? " is-whisper" : " is-customer"}`}
-                role="status"
-              >
-                {whisperMode
-                  ? "الحالة الآن: همس داخلي للموظف — لا يُرسل لواتساب ولا يراه العميل"
-                  : "الحالة الآن: رسالة للعميل عبر واتساب"}
-              </div>
-            </div>
-          )}
           <InboxShortcutsMenu
             open={shortcutsOpen}
             disabled={!selectedId || isArchived}
