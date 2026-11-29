@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-11-29) — Composer footer compact
+
+| Item | Value |
+|------|-------|
+| Commit | `6791f85` |
+| Alembic | `0079_messenger_accounts` |
+| Frontend | `0.33.36` |
+| Live assets | `index-CLw6TZiM.js`, `index-BXwIk6eo.css` |
+
 ### Production snapshot (2026-11-29) — Remove respond.io mentions
 
 | Item | Value |

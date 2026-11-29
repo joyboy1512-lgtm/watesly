@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "c66482d",
-    "git_commit_message": "Merge remove respond.io competitor mentions",
+    "git_commit": "6791f85",
+    "git_commit_message": "Merge composer footer compact spacing",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.35",
+    "frontend_version": "0.33.36",
     "live_assets": {
-      "js": "index-pRr0mSUy.js",
-      "css": "index-CymK3SO2.css"
+      "js": "index-CLw6TZiM.js",
+      "css": "index-BXwIk6eo.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.35",
+    "frontend": "0.33.36",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "c66482d",
-  "notes": "Remove competitor respond.io mentions from 24h window and WhatsApp connect copy"
+  "commit": "6791f85",
+  "notes": "Compact green inbox composer footer: whisper/translate bars and spacing"
 }
