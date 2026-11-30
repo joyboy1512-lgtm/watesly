@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-11-30) — Attachment preview before send
+
+| Item | Value |
+|------|-------|
+| Commit | `7bf52bc` |
+| Alembic | `0079_messenger_accounts` |
+| Frontend | `0.33.46` |
+| Live assets | `index-CVJdF4mx.js`, `index-BMGfwwwp.css` |
+
 ### Production snapshot (2026-11-29) — Translate button midpoint
 
 | Item | Value |
