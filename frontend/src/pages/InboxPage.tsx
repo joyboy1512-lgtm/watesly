@@ -139,6 +139,7 @@ export default function InboxPage() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingAttachment, setPendingAttachment] = useState<{ file: File; previewUrl: string | null } | null>(null);
   const [search, setSearch] = useState("");
   const [noteText, setNoteText] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(() => {
@@ -474,6 +475,7 @@ export default function InboxPage() {
       setSelectedId((prev) => {
         if (prev !== match.id) {
           if (prev) persistDraftForSelected(prev);
+          clearPendingAttachment();
           const draft = draftsByConversationRef.current[match.id] ?? "";
           queueMicrotask(() => setText(draft));
         }
@@ -524,11 +526,19 @@ export default function InboxPage() {
     }
   }
 
+  function clearPendingAttachment() {
+    setPendingAttachment((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+  }
+
   function openConversation(conversation: Conversation) {
     persistDraftForSelected();
     if (listScrollRef.current) {
       savedListScrollRef.current = listScrollRef.current.scrollTop;
     }
+    clearPendingAttachment();
     setSelectedId(conversation.id);
     setText(draftsByConversationRef.current[conversation.id] ?? "");
     setTranslatedDraft("");
@@ -542,6 +552,7 @@ export default function InboxPage() {
 
   function clearConversationSelection() {
     persistDraftForSelected();
+    clearPendingAttachment();
     setSelectedId(null);
     setText("");
     setTranslatedDraft("");
@@ -990,29 +1001,46 @@ export default function InboxPage() {
     try { await api.post(`/inbox-tools/conversations/${selectedId}/notes`, { body: noteText.trim() }); setNoteText(""); await queryClient.invalidateQueries({ queryKey: ["conversation-notes", selectedId] }); toastStore.getState().show("تم حفظ الملاحظة.", "success"); }
     catch { toastStore.getState().show("تعذر حفظ الملاحظة.", "error"); }
   }
-  async function handleAttachment(file: File) {
-    if (!selectedId) return;
+  function stagePendingAttachment(file: File) {
+    if (!selectedId || whisperMode) return;
     if (windowClosed) {
       toastStore.getState().show("انتهت نافذة 24 ساعة — استخدم قالب WhatsApp.", "error");
       return;
     }
-    if (file.size > 16 * 1024 * 1024) { toastStore.getState().show("حجم الملف أكبر من الحد المسموح 16MB.", "error"); return; }
-    setUploading(true);
-    try {
-      const uploaded = await uploadFile(file);
-      const contentType = uploaded.content_type ?? "";
-      const endpoint = contentType.startsWith("image/") ? "image" : contentType.startsWith("video/") ? "video" : contentType.startsWith("audio/") ? "audio" : "document";
-      const conversation = conversations.find((item) => item.id === selectedId);
-      if (!conversation) throw new Error("Conversation not found");
-      const accounts = await api.get("/whatsapp/accounts");
-      const account = accounts.data.find((item: { channel_id: string }) => item.channel_id === conversation.channel_id);
-      if (!account) throw new Error("WhatsApp account not found");
-      await api.post(`/whatsapp/accounts/${account.id}/messages/${endpoint}`, { to: conversation.contact_address, media_url: uploaded.public_url, caption: text.trim() || null, filename: uploaded.filename });
-      if (selectedId) delete draftsByConversationRef.current[selectedId];
-      setText(""); await Promise.all([queryClient.invalidateQueries({ queryKey: ["conversation-messages", selectedId] }), queryClient.invalidateQueries({ queryKey: ["conversations"] })]);
-      toastStore.getState().show("تم إرسال المرفق.", "success");
-    } catch { toastStore.getState().show("تعذر إرسال المرفق.", "error"); }
-    finally { setUploading(false); }
+    if (file.size > 16 * 1024 * 1024) {
+      toastStore.getState().show("حجم الملف أكبر من الحد المسموح 16MB.", "error");
+      return;
+    }
+    setPendingAttachment((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+      return { file, previewUrl };
+    });
+  }
+
+  async function sendPendingMedia(caption: string | null) {
+    if (!selectedId || !pendingAttachment) return;
+    const file = pendingAttachment.file;
+    const uploaded = await uploadFile(file);
+    const contentType = uploaded.content_type ?? file.type ?? "";
+    const endpoint = contentType.startsWith("image/")
+      ? "image"
+      : contentType.startsWith("video/")
+        ? "video"
+        : contentType.startsWith("audio/")
+          ? "audio"
+          : "document";
+    const conversation = conversations.find((item) => item.id === selectedId);
+    if (!conversation) throw new Error("Conversation not found");
+    const accounts = await api.get("/whatsapp/accounts");
+    const account = accounts.data.find((item: { channel_id: string }) => item.channel_id === conversation.channel_id);
+    if (!account) throw new Error("WhatsApp account not found");
+    await api.post(`/whatsapp/accounts/${account.id}/messages/${endpoint}`, {
+      to: conversation.contact_address,
+      media_url: uploaded.public_url,
+      caption: caption || null,
+      filename: uploaded.filename
+    });
   }
   async function applyComposerRewrite(promptKey: string) {
     const source = text.trim();
@@ -1083,8 +1111,11 @@ export default function InboxPage() {
 
   async function handleSend(event?: FormEvent) {
     event?.preventDefault();
-    if (!selectedId || !text.trim()) return;
+    if (!selectedId) return;
+    const hasAttachment = Boolean(pendingAttachment);
+    if (!hasAttachment && !text.trim()) return;
     if (whisperMode) {
+      if (!text.trim()) return;
       if (!canCoach) {
         toastStore.getState().show("لا تملك صلاحية الإشراف داخل المحادثة.", "error");
         return;
@@ -1113,9 +1144,10 @@ export default function InboxPage() {
     }
     const shouldClose = sendAndClose;
     setSending(true);
+    if (hasAttachment) setUploading(true);
     try {
       let outboundText = text.trim();
-      if (translateMode) {
+      if (translateMode && outboundText) {
         if (translatedDraft.trim()) {
           outboundText = translatedDraft.trim();
         } else {
@@ -1131,7 +1163,13 @@ export default function InboxPage() {
           setTranslatedDraft(outboundText);
         }
       }
-      await api.post(`/conversations/${selectedId}/messages/text`, { text: outboundText });
+      if (hasAttachment) {
+        await sendPendingMedia(outboundText || null);
+        clearPendingAttachment();
+        toastStore.getState().show("تم إرسال المرفق.", "success");
+      } else {
+        await api.post(`/conversations/${selectedId}/messages/text`, { text: outboundText });
+      }
       if (selectedId) delete draftsByConversationRef.current[selectedId];
       setText("");
       setTranslatedDraft("");
@@ -1144,12 +1182,15 @@ export default function InboxPage() {
       }
     } catch {
       toastStore.getState().show(
-        translateMode
-          ? "تعذر الترجمة أو الإرسال. تأكد من المزود الخارجي ونافذة 24 ساعة."
-          : "تعذر إرسال الرسالة. قد تكون نافذة 24 ساعة منتهية.",
+        hasAttachment
+          ? "تعذر إرسال المرفق."
+          : translateMode
+            ? "تعذر الترجمة أو الإرسال. تأكد من المزود الخارجي ونافذة 24 ساعة."
+            : "تعذر إرسال الرسالة. قد تكون نافذة 24 ساعة منتهية.",
         "error"
       );
     } finally {
+      setUploading(false);
       setSending(false);
     }
   }
@@ -2523,6 +2564,7 @@ export default function InboxPage() {
                   onClick={() => {
                     setWhisperMode(true);
                     setTranslateMode(false);
+                    clearPendingAttachment();
                   }}
                 >
                   <strong>همس موظف</strong>
@@ -2690,9 +2732,48 @@ export default function InboxPage() {
               <p dir="auto">{translatedDraft}</p>
             </div>
           )}
+          {pendingAttachment && !whisperMode && (
+            <div className="composer-pending-attachment" role="status">
+              {pendingAttachment.previewUrl ? (
+                <img src={pendingAttachment.previewUrl} alt="" className="composer-pending-thumb" />
+              ) : (
+                <span className="composer-pending-file-icon" aria-hidden>
+                  <Icon name="paperclip" />
+                </span>
+              )}
+              <div className="composer-pending-meta">
+                <strong title={pendingAttachment.file.name}>{pendingAttachment.file.name}</strong>
+                <small>
+                  {pendingAttachment.file.size >= 1024 * 1024
+                    ? `${(pendingAttachment.file.size / (1024 * 1024)).toFixed(1)} MB`
+                    : `${Math.max(1, Math.round(pendingAttachment.file.size / 1024))} KB`}
+                  {" · "}جاهز للإرسال
+                </small>
+              </div>
+              <button
+                type="button"
+                className="composer-pending-remove"
+                onClick={clearPendingAttachment}
+                aria-label="إزالة المرفق"
+                title="إزالة المرفق"
+                disabled={sending || uploading}
+              >
+                ×
+              </button>
+            </div>
+          )}
           <div className={`chat-composer-bar${whisperMode ? " whisper-mode" : " customer-mode"}`}>
             <label className="composer-icon-button" title="إرفاق ملف">
-              <input type="file" accept="image/*,video/mp4,audio/*,application/pdf" onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleAttachment(file); event.currentTarget.value = ""; }} disabled={!selectedId || uploading || whisperMode} />
+              <input
+                type="file"
+                accept="image/*,video/mp4,audio/*,application/pdf"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) stagePendingAttachment(file);
+                  event.currentTarget.value = "";
+                }}
+                disabled={!selectedId || uploading || sending || whisperMode}
+              />
               <Icon name="paperclip" />
             </label>
             <textarea
@@ -2703,9 +2784,11 @@ export default function InboxPage() {
                   ? "اختر محادثة أولًا"
                   : whisperMode
                     ? "اكتب همساً داخلياً للموظف…"
-                    : translateMode
-                      ? "اكتب بالعربية ثم اضغط ترجم…"
-                      : "اكتب رسالة… (/اختصار + Tab، Enter للإرسال)"
+                    : pendingAttachment
+                      ? "اكتب تعليقاً للمرفق (اختياري) ثم اضغط إرسال…"
+                      : translateMode
+                        ? "اكتب بالعربية ثم اضغط ترجم…"
+                        : "اكتب رسالة… (/اختصار + Tab، Enter للإرسال)"
               }
               value={text}
               onChange={(e) => onComposerChange(e.target.value)}
@@ -2717,9 +2800,9 @@ export default function InboxPage() {
               <button
                 className={`send-button${whisperMode ? " send-button--whisper" : " send-button--customer"}`}
                 type="submit"
-                disabled={!selectedId || sending || !text.trim()}
-                aria-label={whisperMode ? "إرسال همس داخلي" : "إرسال للعميل"}
-                title={whisperMode ? "إرسال همس داخلي" : "إرسال للعميل"}
+                disabled={!selectedId || sending || uploading || (!text.trim() && !pendingAttachment)}
+                aria-label={whisperMode ? "إرسال همس داخلي" : pendingAttachment ? "إرسال المرفق" : "إرسال للعميل"}
+                title={whisperMode ? "إرسال همس داخلي" : pendingAttachment ? "إرسال المرفق" : "إرسال للعميل"}
               >
                 <Icon name="send" />
               </button>
