@@ -1961,6 +1961,74 @@ select, input, textarea {
   max-height: min(58vh, 560px);
 }
 
+.composer-pending-attachment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 2px 6px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary) 10%, #fff);
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line));
+}
+.composer-pending-thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 10px;
+  flex-shrink: 0;
+  background: #eef2f4;
+}
+.composer-pending-file-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #eef2f4;
+  color: #54656f;
+}
+.composer-pending-meta {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.composer-pending-meta strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: #111b21;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-pending-meta small {
+  font-size: 11px;
+  font-weight: 600;
+  color: #667781;
+}
+.composer-pending-remove {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(17, 27, 33, 0.08);
+  color: #111b21;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.composer-pending-remove:hover:not(:disabled) {
+  background: rgba(17, 27, 33, 0.14);
+}
+.composer-pending-remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .chat-composer-bar {
   display: flex;
   align-items: flex-end;
