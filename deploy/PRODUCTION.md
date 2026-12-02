@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-02) — UX phase 1–2 shell
+
+| Item | Value |
+|------|-------|
+| Commit |  |
+| Alembic |  |
+| Frontend |  |
+| Live assets | ,  |
+
 ### Production snapshot (2026-11-30) — Attachment preview before send
 
 | Item | Value |
