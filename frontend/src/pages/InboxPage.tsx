@@ -200,6 +200,9 @@ export default function InboxPage() {
   const [listMessageOpen, setListMessageOpen] = useState(false);
   const [flowSendOpen, setFlowSendOpen] = useState(false);
   const [headerAssignOpen, setHeaderAssignOpen] = useState(false);
+  const [headerToolsOpen, setHeaderToolsOpen] = useState(false);
+  const [listMoreFiltersOpen, setListMoreFiltersOpen] = useState(false);
+  const [listMoreScopeOpen, setListMoreScopeOpen] = useState(false);
   const [sendAndClose, setSendAndClose] = useState(false);
   const [newCustomInboxName, setNewCustomInboxName] = useState("");
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
@@ -686,6 +689,9 @@ export default function InboxPage() {
     setCopilotResult(null);
     setCopilotOpen(false);
     setMessageSearch("");
+    setHeaderToolsOpen(false);
+    setHeaderAssignOpen(false);
+    setSnoozeOpen(false);
   }, [selectedId]);
 
   const messagesQuery = useQuery({
@@ -1602,6 +1608,23 @@ export default function InboxPage() {
     snoozed: "مؤجلة",
     archived: "مؤرشفة"
   };
+  const primaryFilters: InboxFilter[] = ["engaged", "waiting", "all"];
+  const secondaryFilters: InboxFilter[] = ["unread", "mine", "starred", "snoozed", "archived"];
+  const primaryScopes = [
+    ["all", "الكل"],
+    ["mine", "لي"],
+    ["unassigned", "غير معيّنة"]
+  ] as const;
+  const secondaryScopes = [
+    ["team", "الفريق"],
+    ["collaborations", "مساعدات"],
+    ["blocked", "محظورة"],
+    ["custom", "مخصص"]
+  ] as const;
+  const secondaryFilterActive = secondaryFilters.includes(filter);
+  const secondaryScopeActive = secondaryScopes.some(([value]) => value === inboxScope);
+  const showSecondaryFilters = listMoreFiltersOpen || secondaryFilterActive;
+  const showSecondaryScopes = listMoreScopeOpen || secondaryScopeActive;
   const canLoadMore =
     !conversationsQuery.isLoading &&
     conversations.length >= listLimit &&
@@ -1677,22 +1700,14 @@ export default function InboxPage() {
           )}
           <div className="conversation-search"><Icon name="search" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اسم، رقم أو نص رسالة" aria-label="بحث في المحادثات" /></div>
           <div className="inbox-scope-tabs" role="tablist" aria-label="نوع الإنبوكس">
-            {([
-              ["all", "الكل"],
-              ["mine", "لي"],
-              ["team", "الفريق"],
-              ["unassigned", "غير معيّنة"],
-              ["collaborations", "مساعدات"],
-              ["blocked", "محظورة"],
-              ["custom", "مخصص"]
-            ] as const).map(([value, label]) => (
+            {primaryScopes.map(([value, label]) => (
               <button
                 key={value}
                 type="button"
                 className={inboxScope === value ? "active" : ""}
                 onClick={() => {
                   setInboxScope(value);
-                  if (value !== "custom") setCustomInboxId("");
+                  setCustomInboxId("");
                   const next = new URLSearchParams(searchParams);
                   if (value === "all") next.delete("inbox_scope");
                   else next.set("inbox_scope", value);
@@ -1702,6 +1717,33 @@ export default function InboxPage() {
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              className={`inbox-filter-more${showSecondaryScopes ? " active" : ""}`}
+              aria-expanded={showSecondaryScopes}
+              onClick={() => setListMoreScopeOpen((value) => !value)}
+            >
+              {t("shell.moreScope")}
+              {secondaryScopeActive ? ` · ${secondaryScopes.find(([value]) => value === inboxScope)?.[1] ?? ""}` : ""}
+            </button>
+            {showSecondaryScopes &&
+              secondaryScopes.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={inboxScope === value ? "active" : ""}
+                  onClick={() => {
+                    setInboxScope(value);
+                    setListMoreScopeOpen(true);
+                    if (value !== "custom") setCustomInboxId("");
+                    const next = new URLSearchParams(searchParams);
+                    next.set("inbox_scope", value);
+                    setSearchParams(next, { replace: true });
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
           </div>
           {inboxScope === "custom" && (
             <div className="inbox-custom-inbox-bar">
@@ -1748,7 +1790,7 @@ export default function InboxPage() {
             </div>
           )}
           <div className="filter-pills" role="tablist">
-            {(["engaged", "all", "waiting", "unread", "mine", "starred", "snoozed", "archived"] as InboxFilter[]).map((value) => (
+            {primaryFilters.map((value) => (
               <button
                 key={value}
                 className={filter === value ? "active" : ""}
@@ -1773,6 +1815,34 @@ export default function InboxPage() {
                 {value === "waiting" && waitingCount > 0 && ` (${waitingCount})`}
               </button>
             ))}
+            <button
+              type="button"
+              className={`inbox-filter-more${showSecondaryFilters ? " active" : ""}`}
+              aria-expanded={showSecondaryFilters}
+              onClick={() => setListMoreFiltersOpen((value) => !value)}
+            >
+              {t("shell.moreFilters")}
+              {secondaryFilterActive ? ` · ${filterLabels[filter]}` : ""}
+            </button>
+            {showSecondaryFilters &&
+              secondaryFilters.map((value) => (
+                <button
+                  key={value}
+                  className={filter === value ? "active" : ""}
+                  onClick={() => {
+                    setFilter(value);
+                    setListMoreFiltersOpen(true);
+                    const next = new URLSearchParams(searchParams);
+                    if (value === "engaged") next.delete("filter");
+                    else next.set("filter", value);
+                    if (value === "waiting") next.set("needs_reply", "1");
+                    else next.delete("needs_reply");
+                    setSearchParams(next, { replace: true });
+                  }}
+                >
+                  {filterLabels[value]}
+                </button>
+              ))}
           </div>
         </div>
         {engagedOnly && filter === "engaged" && (
@@ -2049,27 +2119,60 @@ export default function InboxPage() {
             ) : (
               <button type="button" className="secondary-action" onClick={() => void archiveConversation()} disabled={!selectedId} title="إغلاق">✕</button>
             )}
-            <button type="button" className="secondary-action" onClick={() => void aiSuggest()} disabled={!selectedId || isArchived} title="اقتراح AI">AI</button>
-            <Link className="secondary-action" to={aiLabHref} title="جرّب على آخر رسالة في مختبر الذكاء">
-              مختبر
-            </Link>
-            <button type="button" className="secondary-action" onClick={() => void runCopilot()} disabled={!selectedId || isArchived || copilotLoading} title="Copilot">
-              {copilotLoading ? "…" : "Copilot"}
-            </button>
-            {agentSettingsQuery.data && (
-              <Link
-                to={`/ai?channel_id=${encodeURIComponent(selectedConversation?.channel_id || "")}`}
-                className={`inbox-ai-status-chip ${agentSettingsQuery.data.agent_enabled === false ? "is-off" : "is-on"}`}
-                title={`الوكيل: ${agentSettingsQuery.data.agent_enabled === false ? "متوقف" : "يعمل"} · ${MODE_LABELS[agentSettingsQuery.data.default_mode] ?? agentSettingsQuery.data.default_mode} · LLM: ${llmStatusLabel(agentSettingsQuery.data)}`}
+            <div className="snooze-menu-wrap">
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => {
+                  setHeaderToolsOpen((value) => !value);
+                  setHeaderAssignOpen(false);
+                  setSnoozeOpen(false);
+                }}
+                disabled={!selectedId}
+                title={t("shell.toolsMenu")}
+                aria-expanded={headerToolsOpen}
               >
-                {agentSettingsQuery.data.agent_enabled === false
-                  ? "وكيل متوقف"
-                  : agentSettingsQuery.data.reply_mode?.label ||
-                    MODE_LABELS[agentSettingsQuery.data.default_mode] ||
-                    agentSettingsQuery.data.default_mode}
-              </Link>
-            )}
-            <span className={`priority-badge priority-${selectedConversation?.priority ?? "normal"}`}>{priorityLabels[selectedConversation?.priority ?? "normal"]}</span>
+                {t("shell.toolsMenu")}
+              </button>
+              {headerToolsOpen && selectedId && (
+                <div className="snooze-menu inbox-header-tools-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setHeaderToolsOpen(false); void aiSuggest(); }} disabled={isArchived}>
+                    اقتراح AI
+                  </button>
+                  <Link role="menuitem" className="inbox-header-tools-link" to={aiLabHref} onClick={() => setHeaderToolsOpen(false)}>
+                    مختبر الذكاء
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setHeaderToolsOpen(false); void runCopilot(); }}
+                    disabled={isArchived || copilotLoading}
+                  >
+                    {copilotLoading ? "جاري Copilot…" : "Copilot"}
+                  </button>
+                  {agentSettingsQuery.data && (
+                    <Link
+                      role="menuitem"
+                      className="inbox-header-tools-link"
+                      to={`/ai?channel_id=${encodeURIComponent(selectedConversation?.channel_id || "")}`}
+                      onClick={() => setHeaderToolsOpen(false)}
+                      title={`الوكيل: ${agentSettingsQuery.data.agent_enabled === false ? "متوقف" : "يعمل"} · ${MODE_LABELS[agentSettingsQuery.data.default_mode] ?? agentSettingsQuery.data.default_mode} · LLM: ${llmStatusLabel(agentSettingsQuery.data)}`}
+                    >
+                      {agentSettingsQuery.data.agent_enabled === false
+                        ? "وكيل متوقف"
+                        : agentSettingsQuery.data.reply_mode?.label ||
+                          MODE_LABELS[agentSettingsQuery.data.default_mode] ||
+                          agentSettingsQuery.data.default_mode}
+                    </Link>
+                  )}
+                  <div className="inbox-header-tools-meta">
+                    <span className={`priority-badge priority-${selectedConversation?.priority ?? "normal"}`}>
+                      {priorityLabels[selectedConversation?.priority ?? "normal"]}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
             <button className="icon-button details-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-label="تفاصيل العميل">•••</button>
           </div>
         </header>

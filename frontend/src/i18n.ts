@@ -7,6 +7,12 @@ const resources = {
       language: "English",
       logout: "تسجيل الخروج",
       nav: {
+        sectionOps: "تشغيل",
+        sectionContent: "محتوى",
+        sectionGrowth: "نمو",
+        sectionChannels: "قنوات",
+        sectionManage: "إدارة",
+        sectionAdmin: "إدارة عليا",
         dashboard: "لوحة التحكم",
         inbox: "المحادثات",
         catalog: "المنتجات والخدمات",
@@ -44,7 +50,10 @@ const resources = {
         owner: "مالك",
         superAdmin: "سوبر أدمن",
         member: "عضو",
-        catalogShortcut: "المنتجات والخدمات"
+        catalogShortcut: "المنتجات والخدمات",
+        moreFilters: "مزيد",
+        moreScope: "مزيد من النطاق",
+        toolsMenu: "أدوات"
       },
       eyebrow: {
         welcomeBack: "مرحباً بعودتك",
@@ -351,6 +360,12 @@ const resources = {
       language: "العربية",
       logout: "Logout",
       nav: {
+        sectionOps: "Operations",
+        sectionContent: "Content",
+        sectionGrowth: "Growth",
+        sectionChannels: "Channels",
+        sectionManage: "Admin",
+        sectionAdmin: "Super Admin",
         dashboard: "Dashboard",
         inbox: "Inbox",
         catalog: "Products & Services",
@@ -388,7 +403,10 @@ const resources = {
         owner: "Owner",
         superAdmin: "Super Admin",
         member: "Member",
-        catalogShortcut: "Products & Services"
+        catalogShortcut: "Products & Services",
+        moreFilters: "More",
+        moreScope: "More scopes",
+        toolsMenu: "Tools"
       },
       eyebrow: {
         welcomeBack: "Welcome Back",
