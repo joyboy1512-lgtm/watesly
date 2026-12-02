@@ -20,10 +20,10 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 | Item | Value |
 |------|-------|
-| Commit |  |
-| Alembic |  |
-| Frontend |  |
-| Live assets | ,  |
+| Commit | `3568536` |
+| Alembic | `0079_messenger_accounts` |
+| Frontend | `0.33.47` |
+| Live assets | `index-RBK2pHMD.js`, `index-CQaOpCzP.css` |
 
 ### Production snapshot (2026-11-30) — Attachment preview before send
 
