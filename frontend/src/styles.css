@@ -5646,7 +5646,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 
 .assignments-strategy-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
 }
 .assignments-strategy-card {
@@ -5678,6 +5678,62 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .assignments-strategy-card.active {
   border-color: var(--primary);
   background: rgba(37, 211, 102, 0.08);
+}
+.assignments-shift-editor {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--primary-soft) 45%, #fff);
+}
+.assignments-shift-head {
+  display: grid;
+  gap: 2px;
+}
+.assignments-shift-head strong {
+  font-size: 13px;
+  color: var(--primary-darker);
+}
+.assignments-shift-head small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.assignments-shift-days {
+  display: grid;
+  gap: 8px;
+}
+.assignments-shift-day {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.assignments-shift-day.is-on {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+}
+.assignments-shift-day-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.assignments-shift-times {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.assignments-shift-times input[type="time"] {
+  min-width: 110px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
 }
 
 .assignments-form-warning {

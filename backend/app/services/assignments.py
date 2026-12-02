@@ -17,6 +17,11 @@ from app.schemas.assignment import (
     TeamUpdateMembersRequest,
     TeamUpdateRequest,
 )
+from app.services.shift_hours import (
+    has_configured_shift,
+    is_within_shift,
+    normalize_shift_hours,
+)
 
 
 async def _validate_memberships(
@@ -66,12 +71,25 @@ async def _validate_memberships_in_organization(
     return valid
 
 
+def _team_member_shift_map(members: list[TeamMember]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for row in members:
+        if isinstance(row.shift_hours_json, dict) and row.shift_hours_json:
+            out[str(row.membership_id)] = normalize_shift_hours(row.shift_hours_json)
+    return out
+
+
+async def _load_team_members(db: AsyncSession, team_id: UUID) -> list[TeamMember]:
+    result = await db.execute(select(TeamMember).where(TeamMember.team_id == team_id))
+    return list(result.scalars().all())
+
+
 async def create_team(
     db: AsyncSession,
     *,
     account_id: UUID,
     payload: TeamCreateRequest,
-) -> Team:
+) -> tuple[Team, list[UUID], dict[str, dict]]:
     organization = await db.get(Organization, payload.organization_id)
     if organization is None or organization.account_id != account_id:
         raise ValueError("INVALID_ORGANIZATION")
@@ -83,11 +101,17 @@ async def create_team(
         membership_ids=payload.membership_ids,
     )
 
+    shift_hours = (
+        normalize_shift_hours(payload.shift_hours_json)
+        if payload.shift_hours_json is not None
+        else {}
+    )
     team = Team(
         account_id=account_id,
         organization_id=payload.organization_id,
         name=payload.name,
         description=payload.description,
+        shift_hours_json=shift_hours,
     )
     db.add(team)
     await db.flush()
@@ -98,14 +122,14 @@ async def create_team(
     )
     await db.commit()
     await db.refresh(team)
-    return team
+    return team, list(valid_memberships), {}
 
 
 async def list_teams(
     db: AsyncSession,
     *,
     account_id: UUID,
-) -> list[tuple[Team, list[UUID]]]:
+) -> list[tuple[Team, list[UUID], dict[str, dict]]]:
     result = await db.execute(
         select(Team)
         .where(Team.account_id == account_id)
@@ -113,10 +137,14 @@ async def list_teams(
     )
     rows = []
     for team in result.scalars().all():
-        member_result = await db.execute(
-            select(TeamMember.membership_id).where(TeamMember.team_id == team.id)
+        members = await _load_team_members(db, team.id)
+        rows.append(
+            (
+                team,
+                [row.membership_id for row in members],
+                _team_member_shift_map(members),
+            )
         )
-        rows.append((team, list(member_result.scalars().all())))
     return rows
 
 
@@ -126,12 +154,19 @@ async def update_team_members(
     account_id: UUID,
     team_id: UUID,
     payload: TeamUpdateMembersRequest,
-) -> tuple[Team, list[UUID]]:
+) -> tuple[Team, list[UUID], dict[str, dict]]:
     from sqlalchemy import delete
 
     team = await db.get(Team, team_id)
     if team is None or team.account_id != account_id:
         raise ValueError("TEAM_NOT_FOUND")
+
+    existing = await _load_team_members(db, team.id)
+    existing_shifts = {
+        row.membership_id: row.shift_hours_json
+        for row in existing
+        if isinstance(row.shift_hours_json, dict) and row.shift_hours_json
+    }
 
     valid = await _validate_memberships_in_organization(
         db,
@@ -141,11 +176,16 @@ async def update_team_members(
     )
     await db.execute(delete(TeamMember).where(TeamMember.team_id == team.id))
     db.add_all(
-        TeamMember(team_id=team.id, membership_id=membership_id)
+        TeamMember(
+            team_id=team.id,
+            membership_id=membership_id,
+            shift_hours_json=existing_shifts.get(membership_id),
+        )
         for membership_id in valid
     )
     await db.commit()
-    return team, list(valid)
+    members = await _load_team_members(db, team.id)
+    return team, list(valid), _team_member_shift_map(members)
 
 
 async def update_team(
@@ -154,7 +194,7 @@ async def update_team(
     account_id: UUID,
     team_id: UUID,
     payload: TeamUpdateRequest,
-) -> tuple[Team, list[UUID]]:
+) -> tuple[Team, list[UUID], dict[str, dict]]:
     from sqlalchemy import delete
 
     team = await db.get(Team, team_id)
@@ -165,6 +205,19 @@ async def update_team(
         team.name = payload.name.strip()
     if payload.description is not None:
         team.description = payload.description
+    if payload.shift_hours_json is not None:
+        team.shift_hours_json = (
+            normalize_shift_hours(payload.shift_hours_json)
+            if payload.shift_hours_json
+            else {}
+        )
+
+    existing = await _load_team_members(db, team.id)
+    existing_shifts = {
+        row.membership_id: row.shift_hours_json
+        for row in existing
+        if isinstance(row.shift_hours_json, dict) and row.shift_hours_json
+    }
 
     membership_ids: list[UUID]
     if payload.membership_ids is not None:
@@ -176,19 +229,33 @@ async def update_team(
         )
         await db.execute(delete(TeamMember).where(TeamMember.team_id == team.id))
         db.add_all(
-            TeamMember(team_id=team.id, membership_id=membership_id)
+            TeamMember(
+                team_id=team.id,
+                membership_id=membership_id,
+                shift_hours_json=existing_shifts.get(membership_id),
+            )
             for membership_id in valid
         )
         membership_ids = list(valid)
     else:
-        member_result = await db.execute(
-            select(TeamMember.membership_id).where(TeamMember.team_id == team.id)
-        )
-        membership_ids = list(member_result.scalars().all())
+        membership_ids = [row.membership_id for row in existing]
+
+    if payload.member_shifts is not None:
+        members = await _load_team_members(db, team.id)
+        by_id = {row.membership_id: row for row in members}
+        for item in payload.member_shifts:
+            row = by_id.get(item.membership_id)
+            if row is None:
+                continue
+            if item.shift_hours_json:
+                row.shift_hours_json = normalize_shift_hours(item.shift_hours_json)
+            else:
+                row.shift_hours_json = None
 
     await db.commit()
     await db.refresh(team)
-    return team, membership_ids
+    members = await _load_team_members(db, team.id)
+    return team, membership_ids, _team_member_shift_map(members)
 
 
 async def delete_team(db: AsyncSession, *, account_id: UUID, team_id: UUID) -> None:
@@ -294,6 +361,24 @@ async def _matching_rules(
     return list(result.scalars().all())
 
 
+async def _open_load_for_member(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    organization_id: UUID,
+    membership_id: UUID,
+) -> int:
+    open_count = await db.scalar(
+        select(func.count(Conversation.id)).where(
+            Conversation.account_id == account_id,
+            Conversation.organization_id == organization_id,
+            Conversation.assigned_membership_id == membership_id,
+            Conversation.status.in_([ConversationStatus.OPEN, ConversationStatus.PENDING]),
+        )
+    )
+    return int(open_count or 0)
+
+
 async def _select_member_for_rule(
     db: AsyncSession,
     *,
@@ -303,6 +388,11 @@ async def _select_member_for_rule(
     apply_round_robin_cursor: bool,
 ) -> tuple[Membership | None, list[dict], str | None]:
     """Pick a member for a rule. Returns (member, candidate_trace, skip_reason)."""
+    team = await db.get(Team, rule.team_id)
+    team_rows = await _load_team_members(db, rule.team_id)
+    shift_by_membership = {row.membership_id: row.shift_hours_json for row in team_rows}
+    team_shift = team.shift_hours_json if team is not None else {}
+
     members_result = await db.execute(
         select(Membership)
         .join(TeamMember, TeamMember.membership_id == Membership.id)
@@ -316,50 +406,97 @@ async def _select_member_for_rule(
     if not members:
         return None, [], "لا يوجد موظفون نشطون في فريق القاعدة"
 
+    strategy = rule.strategy
+    if hasattr(strategy, "value"):
+        strategy_value = strategy.value
+    else:
+        strategy_value = str(strategy)
+
+    use_shift = strategy_value == AssignmentStrategy.SHIFT_LEAST_OPEN.value
+    eligible = members
     candidates: list[dict] = []
-    selected: Membership
-    if rule.strategy == AssignmentStrategy.LEAST_OPEN:
-        counts = []
+
+    if use_shift:
+        on_shift: list[Membership] = []
         for member in members:
-            open_count = await db.scalar(
-                select(func.count(Conversation.id)).where(
-                    Conversation.account_id == account_id,
-                    Conversation.organization_id == organization_id,
-                    Conversation.assigned_membership_id == member.id,
-                    Conversation.status.in_(
-                        [ConversationStatus.OPEN, ConversationStatus.PENDING]
-                    ),
-                )
+            member_shift = shift_by_membership.get(member.id)
+            effective = member_shift if has_configured_shift(member_shift) else team_shift
+            within = is_within_shift(effective)
+            load = await _open_load_for_member(
+                db,
+                account_id=account_id,
+                organization_id=organization_id,
+                membership_id=member.id,
             )
-            load = int(open_count or 0)
-            counts.append((load, member.created_at, member))
             candidates.append(
                 {
                     "membership_id": str(member.id),
                     "open_conversations": load,
+                    "on_shift": within,
                     "selected": False,
-                    "reason": f"حمل مفتوح: {load}",
+                    "reason": (
+                        f"داخل الدوام · حمل مفتوح: {load}"
+                        if within
+                        else "خارج الدوام الحالي"
+                    ),
                 }
             )
+            if within:
+                on_shift.append(member)
+        if not on_shift:
+            return None, candidates, "لا يوجد موظف داخل الدوام الحالي — تبقى المحادثة بانتظار التعيين"
+        eligible = on_shift
+
+    selected: Membership
+    if strategy_value in {
+        AssignmentStrategy.LEAST_OPEN.value,
+        AssignmentStrategy.SHIFT_LEAST_OPEN.value,
+    }:
+        counts = []
+        for member in eligible:
+            load = await _open_load_for_member(
+                db,
+                account_id=account_id,
+                organization_id=organization_id,
+                membership_id=member.id,
+            )
+            counts.append((load, member.created_at, member))
+            if not use_shift:
+                candidates.append(
+                    {
+                        "membership_id": str(member.id),
+                        "open_conversations": load,
+                        "on_shift": None,
+                        "selected": False,
+                        "reason": f"حمل مفتوح: {load}",
+                    }
+                )
+            else:
+                for row in candidates:
+                    if row["membership_id"] == str(member.id) and row.get("on_shift"):
+                        row["open_conversations"] = load
+                        row["reason"] = f"داخل الدوام · حمل مفتوح: {load}"
         selected = min(counts, key=lambda item: (item[0], item[1]))[2]
         for row in candidates:
             if row["membership_id"] == str(selected.id):
                 row["selected"] = True
-                row["reason"] = f"أقل حمل مفتوح ({row['open_conversations']})"
+                prefix = "شفت ثم أقل حمل" if use_shift else "أقل حمل مفتوح"
+                row["reason"] = f"{prefix} ({row.get('open_conversations')})"
     else:
-        member_ids = [member.id for member in members]
+        member_ids = [member.id for member in eligible]
         if rule.last_assigned_membership_id in member_ids:
             index = member_ids.index(rule.last_assigned_membership_id)
-            selected = members[(index + 1) % len(members)]
+            selected = eligible[(index + 1) % len(eligible)]
         else:
-            selected = members[0]
+            selected = eligible[0]
         if apply_round_robin_cursor:
             rule.last_assigned_membership_id = selected.id
-        for member in members:
+        for member in eligible:
             candidates.append(
                 {
                     "membership_id": str(member.id),
                     "open_conversations": None,
+                    "on_shift": None,
                     "selected": member.id == selected.id,
                     "reason": "التالي في round-robin" if member.id == selected.id else "مرشّح",
                 }
@@ -510,5 +647,8 @@ async def simulate_assignment(
         "candidates": candidates,
         "considered_rules": considered,
         "tie_break_rule": "أقل priority أولاً، ثم أقدم created_at",
-        "absence_behavior": "عند غياب كل الموظفين تبقى المحادثة بدون مسؤول في طابور الانتظار",
+        "absence_behavior": (
+            "عند غياب الموظفين أو خروج الجميع من الدوام الحالي "
+            "تبقى المحادثة بدون مسؤول في طابور الانتظار"
+        ),
     }
