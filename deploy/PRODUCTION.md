@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — Shift-aware assignment
+
+| Item | Value |
+|------|-------|
+| Commit | `85d0d0d` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.49` |
+| Live assets | `index-trF7__pm.js`, `index-BSDtOtV9.css` |
+
 ### Production snapshot (2026-12-02) — Inbox menus polish
 
 | Item | Value |
