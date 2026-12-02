@@ -5,10 +5,17 @@ import {
   type AssignmentRule,
   type AssignmentStrategy,
   type AssignmentTeam,
+  type ShiftDayKey,
+  type ShiftHours,
   type WorkloadRow,
   channelsForBranch,
+  DEFAULT_SHIFT_HOURS,
   employeesForBranch,
   formatStrategy,
+  hasConfiguredShift,
+  normalizeShiftHours,
+  SHIFT_DAY_KEYS,
+  SHIFT_DAY_LABELS,
   STRATEGY_HINTS,
   teamsForBranch
 } from "../lib/assignmentHelpers";
@@ -18,15 +25,105 @@ import { toastStore } from "../stores/toast";
 type Organization = { id: string; name: string };
 type Channel = { id: string; name: string; organization_id: string };
 
+function ShiftHoursEditor({
+  value,
+  onChange,
+  disabled = false
+}: {
+  value: ShiftHours;
+  onChange: (next: ShiftHours) => void;
+  disabled?: boolean;
+}) {
+  function toggleDay(day: ShiftDayKey, enabled: boolean) {
+    onChange({
+      ...value,
+      days: {
+        ...value.days,
+        [day]: enabled ? ["09:00", "18:00"] : null
+      }
+    });
+  }
+
+  function setDayTime(day: ShiftDayKey, index: 0 | 1, time: string) {
+    const current = value.days[day];
+    const slot: [string, string] = Array.isArray(current) ? [current[0], current[1]] : ["09:00", "18:00"];
+    slot[index] = time;
+    onChange({
+      ...value,
+      days: {
+        ...value.days,
+        [day]: slot
+      }
+    });
+  }
+
+  return (
+    <div className="assignments-shift-editor">
+      <div className="assignments-shift-head">
+        <strong>دوام الفريق</strong>
+        <small>يُستخدم مع استراتيجية «الدوام ثم الأقل حملاً»</small>
+      </div>
+      <label className="assignments-field">
+        <span>المنطقة الزمنية</span>
+        <input
+          value={value.timezone}
+          onChange={(e) => onChange({ ...value, timezone: e.target.value })}
+          disabled={disabled}
+          placeholder="Asia/Kuwait"
+        />
+      </label>
+      <div className="assignments-shift-days">
+        {SHIFT_DAY_KEYS.map((day) => {
+          const slot = value.days[day];
+          const enabled = Array.isArray(slot);
+          return (
+            <div key={day} className={`assignments-shift-day${enabled ? " is-on" : ""}`}>
+              <label className="assignments-shift-day-toggle">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  disabled={disabled}
+                  onChange={(e) => toggleDay(day, e.target.checked)}
+                />
+                <span>{SHIFT_DAY_LABELS[day]}</span>
+              </label>
+              {enabled ? (
+                <div className="assignments-shift-times">
+                  <input
+                    type="time"
+                    value={slot?.[0] ?? "09:00"}
+                    disabled={disabled}
+                    onChange={(e) => setDayTime(day, 0, e.target.value)}
+                  />
+                  <span>إلى</span>
+                  <input
+                    type="time"
+                    value={slot?.[1] ?? "18:00"}
+                    disabled={disabled}
+                    onChange={(e) => setDayTime(day, 1, e.target.value)}
+                  />
+                </div>
+              ) : (
+                <small className="hint-text">إيقاف</small>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function AssignmentsPage() {
   const client = useQueryClient();
   const [branchFilter, setBranchFilter] = useState("");
   const [organizationId, setOrganizationId] = useState("");
   const [teamName, setTeamName] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  const [teamShiftHours, setTeamShiftHours] = useState<ShiftHours>(DEFAULT_SHIFT_HOURS);
   const [teamId, setTeamId] = useState("");
   const [channelId, setChannelId] = useState("");
-  const [strategy, setStrategy] = useState<AssignmentStrategy>("round_robin");
+  const [strategy, setStrategy] = useState<AssignmentStrategy>("shift_least_open");
   const [rulePriority, setRulePriority] = useState(100);
   const [ruleName, setRuleName] = useState("");
   const [memberSearch, setMemberSearch] = useState("");
@@ -34,6 +131,7 @@ export default function AssignmentsPage() {
   const [creatingRule, setCreatingRule] = useState(false);
   const [editingTeam, setEditingTeam] = useState<AssignmentTeam | null>(null);
   const [editMembers, setEditMembers] = useState<string[]>([]);
+  const [editShiftHours, setEditShiftHours] = useState<ShiftHours>(DEFAULT_SHIFT_HOURS);
   const [savingTeam, setSavingTeam] = useState(false);
   const [simChannelId, setSimChannelId] = useState("");
   const [simTeamId, setSimTeamId] = useState("");
@@ -178,15 +276,17 @@ export default function AssignmentsPage() {
         organization_id: organizationId,
         name: teamName.trim(),
         description: null,
-        membership_ids: selectedMembers
+        membership_ids: selectedMembers,
+        shift_hours_json: teamShiftHours
       });
       setTeamName("");
       setSelectedMembers([]);
       setMemberSearch("");
+      setTeamShiftHours(DEFAULT_SHIFT_HOURS);
       setTeamId(response.data.id);
       setOrganizationId(response.data.organization_id);
       await client.invalidateQueries({ queryKey: ["assignment-teams"] });
-      toastStore.getState().show("تم إنشاء الفريق. أكمل الخطوة 2 لتفعيل التوزيع التلقائي.", "success");
+      toastStore.getState().show("تم إنشاء الفريق مع الدوام. أكمل الخطوة 2 لتفعيل التوزيع.", "success");
     } catch {
       toastStore.getState().show("تعذر إنشاء الفريق. تأكد أن الأعضاء من نفس الفرع.", "error");
     } finally {
@@ -238,16 +338,24 @@ export default function AssignmentsPage() {
   function openTeamEditor(team: AssignmentTeam) {
     setEditingTeam(team);
     setEditMembers([...team.membership_ids]);
+    setEditShiftHours(
+      hasConfiguredShift(team.shift_hours_json)
+        ? normalizeShiftHours(team.shift_hours_json)
+        : DEFAULT_SHIFT_HOURS
+    );
   }
 
   async function saveTeamMembers() {
     if (!editingTeam) return;
     setSavingTeam(true);
     try {
-      await api.patch(`/assignments/teams/${editingTeam.id}`, { membership_ids: editMembers });
+      await api.patch(`/assignments/teams/${editingTeam.id}`, {
+        membership_ids: editMembers,
+        shift_hours_json: editShiftHours
+      });
       await client.invalidateQueries({ queryKey: ["assignment-teams"] });
       setEditingTeam(null);
-      toastStore.getState().show("تم تحديث أعضاء الفريق.", "success");
+      toastStore.getState().show("تم تحديث الفريق والدوام.", "success");
     } catch {
       toastStore.getState().show("تعذر تحديث الفريق.", "error");
     } finally {
@@ -548,6 +656,8 @@ export default function AssignmentsPage() {
               </div>
             </div>
 
+            <ShiftHoursEditor value={teamShiftHours} onChange={setTeamShiftHours} disabled={!organizationId} />
+
             <button
               className="assignments-primary-btn assignments-form-submit"
               type="submit"
@@ -611,7 +721,7 @@ export default function AssignmentsPage() {
               </label>
 
               <div className="assignments-strategy-grid">
-                {(["round_robin", "least_open"] as AssignmentStrategy[]).map((item) => (
+                {(["shift_least_open", "least_open", "round_robin"] as AssignmentStrategy[]).map((item) => (
                   <label key={item} className={`assignments-strategy-card ${strategy === item ? "active" : ""}`}>
                     <input
                       type="radio"
@@ -626,6 +736,11 @@ export default function AssignmentsPage() {
                   </label>
                 ))}
               </div>
+              {strategy === "shift_least_open" && selectedTeam && !hasConfiguredShift(selectedTeam.shift_hours_json) && (
+                <p className="assignments-form-warning">
+                  هذا الفريق بلا دوام محفوظ — عدّل الفريق وأضف دواماً، وإلا سيُعامل الجميع كمتاحين.
+                </p>
+              )}
 
               <label className="assignments-field assignments-field-inline">
                 <span>الأولوية</span>
@@ -720,18 +835,24 @@ export default function AssignmentsPage() {
                 <th>الفريق</th>
                 <th>الفرع</th>
                 <th>الأعضاء</th>
+                <th>الدوام</th>
                 <th>إجراءات</th>
               </tr>
             </thead>
             <tbody>
               {visibleTeams.length === 0 && (
-                <tr><td colSpan={4} className="admin-table-empty">لا توجد فرق. أنشئ فريقاً من النموذج أعلاه.</td></tr>
+                <tr><td colSpan={5} className="admin-table-empty">لا توجد فرق. أنشئ فريقاً من النموذج أعلاه.</td></tr>
               )}
               {visibleTeams.map((team) => (
                 <tr key={team.id}>
                   <td><strong>{team.name}</strong></td>
                   <td>{orgMap.get(team.organization_id) ?? "—"}</td>
                   <td>{renderMemberChips(team.membership_ids)}</td>
+                  <td>
+                    <span className={hasConfiguredShift(team.shift_hours_json) ? "admin-chip admin-chip-whatsapp" : "admin-chip admin-chip-muted"}>
+                      {hasConfiguredShift(team.shift_hours_json) ? "دوام محدد" : "بدون دوام"}
+                    </span>
+                  </td>
                   <td>
                     <div className="admin-actions">
                       <button type="button" className="secondary-button assignments-action-btn" onClick={() => openTeamEditor(team)}>تعديل</button>
@@ -824,9 +945,12 @@ export default function AssignmentsPage() {
                 </label>
               ))}
             </div>
+            <div style={{ marginTop: 14 }}>
+              <ShiftHoursEditor value={editShiftHours} onChange={setEditShiftHours} />
+            </div>
             <div className="admin-actions" style={{ marginTop: 16 }}>
               <button type="button" className="assignments-primary-btn" disabled={savingTeam || editMembers.length === 0} onClick={() => void saveTeamMembers()}>
-                {savingTeam ? "جاري الحفظ…" : "حفظ الأعضاء"}
+                {savingTeam ? "جاري الحفظ…" : "حفظ الأعضاء والدوام"}
               </button>
             </div>
           </div>

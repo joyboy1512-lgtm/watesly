@@ -40,13 +40,15 @@ class AssignmentSimulateRequest(BaseModel):
 router = APIRouter()
 
 
-def _team_response(team, membership_ids: list) -> TeamResponse:
+def _team_response(team, membership_ids: list, member_shifts: dict | None = None) -> TeamResponse:
     return TeamResponse(
         id=team.id,
         organization_id=team.organization_id,
         name=team.name,
         description=team.description,
         membership_ids=membership_ids,
+        shift_hours_json=team.shift_hours_json or {},
+        member_shifts=member_shifts or {},
     )
 
 
@@ -56,7 +58,10 @@ async def get_teams(
     db: AsyncSession = Depends(get_db),
 ):
     rows = await list_teams(db, account_id=context.account_id)
-    return [_team_response(team, membership_ids) for team, membership_ids in rows]
+    return [
+        _team_response(team, membership_ids, member_shifts)
+        for team, membership_ids, member_shifts in rows
+    ]
 
 
 @router.post("/teams", response_model=TeamResponse, status_code=status.HTTP_201_CREATED)
@@ -66,7 +71,9 @@ async def post_team(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        team = await create_team(db, account_id=context.account_id, payload=payload)
+        team, membership_ids, member_shifts = await create_team(
+            db, account_id=context.account_id, payload=payload
+        )
     except ValueError as exc:
         messages = {
             "INVALID_ORGANIZATION": (400, "Invalid organization"),
@@ -79,7 +86,7 @@ async def post_team(
         await db.rollback()
         raise HTTPException(status_code=409, detail="Team name already exists") from exc
 
-    return _team_response(team, payload.membership_ids)
+    return _team_response(team, membership_ids, member_shifts)
 
 
 @router.patch("/teams/{team_id}", response_model=TeamResponse)
@@ -90,7 +97,7 @@ async def patch_team(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        team, membership_ids = await update_team(
+        team, membership_ids, member_shifts = await update_team(
             db,
             account_id=context.account_id,
             team_id=team_id,
@@ -108,7 +115,7 @@ async def patch_team(
         await db.rollback()
         raise HTTPException(status_code=409, detail="Team name already exists") from exc
 
-    return _team_response(team, membership_ids)
+    return _team_response(team, membership_ids, member_shifts)
 
 
 @router.put("/teams/{team_id}/members", response_model=TeamResponse)
@@ -119,7 +126,7 @@ async def put_team_members(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        team, membership_ids = await update_team_members(
+        team, membership_ids, member_shifts = await update_team_members(
             db,
             account_id=context.account_id,
             team_id=team_id,
@@ -134,7 +141,7 @@ async def put_team_members(
         code, detail = messages.get(str(exc), (400, str(exc)))
         raise HTTPException(status_code=code, detail=detail) from exc
 
-    return _team_response(team, membership_ids)
+    return _team_response(team, membership_ids, member_shifts)
 
 
 @router.delete("/teams/{team_id}", status_code=status.HTTP_204_NO_CONTENT)

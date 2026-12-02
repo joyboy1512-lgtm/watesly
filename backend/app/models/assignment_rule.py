@@ -11,6 +11,7 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 class AssignmentStrategy(StrEnum):
     ROUND_ROBIN = "round_robin"
     LEAST_OPEN = "least_open"
+    SHIFT_LEAST_OPEN = "shift_least_open"
 
 
 class AssignmentRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
