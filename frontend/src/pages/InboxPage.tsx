@@ -24,6 +24,7 @@ import {
 } from "../lib/inboxHelpers";
 import { formatAppTime } from "../lib/language";
 import { insertReplyVariable, REPLY_VARIABLES, type ConversationContext } from "../lib/replyVariables";
+import { formatRoleLabel, type MembershipRole } from "../lib/teamHelpers";
 import {
   QUICK_REPLY_CATEGORIES,
   categoryLabel,
@@ -201,8 +202,12 @@ export default function InboxPage() {
   const [flowSendOpen, setFlowSendOpen] = useState(false);
   const [headerAssignOpen, setHeaderAssignOpen] = useState(false);
   const [headerToolsOpen, setHeaderToolsOpen] = useState(false);
+  const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
   const [listMoreFiltersOpen, setListMoreFiltersOpen] = useState(false);
   const [listMoreScopeOpen, setListMoreScopeOpen] = useState(false);
+  const headerMenusRef = useRef<HTMLDivElement>(null);
+  const composerMoreRef = useRef<HTMLDivElement>(null);
+  const customerPanelRef = useRef<HTMLElement>(null);
   const [sendAndClose, setSendAndClose] = useState(false);
   const [newCustomInboxName, setNewCustomInboxName] = useState("");
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
@@ -691,8 +696,64 @@ export default function InboxPage() {
     setMessageSearch("");
     setHeaderToolsOpen(false);
     setHeaderAssignOpen(false);
+    setHeaderMoreOpen(false);
     setSnoozeOpen(false);
+    setComposerMoreOpen(false);
   }, [selectedId]);
+
+  function closeFloatingMenus() {
+    setHeaderAssignOpen(false);
+    setSnoozeOpen(false);
+    setHeaderToolsOpen(false);
+    setHeaderMoreOpen(false);
+    setComposerMoreOpen(false);
+  }
+
+  useEffect(() => {
+    const anyOpen = headerAssignOpen || snoozeOpen || headerToolsOpen || headerMoreOpen || composerMoreOpen;
+    if (!anyOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (headerMenusRef.current?.contains(target)) return;
+      if (composerMoreRef.current?.contains(target)) return;
+      closeFloatingMenus();
+    }
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") closeFloatingMenus();
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [headerAssignOpen, snoozeOpen, headerToolsOpen, headerMoreOpen, composerMoreOpen]);
+
+  function openCustomerDetails() {
+    setDetailsOpen(true);
+    setHeaderMoreOpen(false);
+    requestAnimationFrame(() => {
+      customerPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+      customerPanelRef.current?.classList.add("is-highlighted");
+      window.setTimeout(() => customerPanelRef.current?.classList.remove("is-highlighted"), 1200);
+    });
+  }
+
+  async function copyCustomerPhone() {
+    const phone = selectedConversation?.contact_address?.trim();
+    if (!phone) {
+      toastStore.getState().show("لا يوجد رقم لنسخه.", "error");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(phone);
+      toastStore.getState().show("تم نسخ الرقم.", "success");
+    } catch {
+      toastStore.getState().show("تعذر نسخ الرقم.", "error");
+    } finally {
+      setHeaderMoreOpen(false);
+    }
+  }
 
   const messagesQuery = useQuery({
     queryKey: ["conversation-messages", selectedId],
@@ -2041,76 +2102,125 @@ export default function InboxPage() {
               )}
             </div>
           </div>
-          <div className="chat-header-actions">
+          <div className="chat-header-actions" ref={headerMenusRef}>
             <div className="snooze-menu-wrap">
               <button
                 type="button"
                 className="secondary-action"
-                onClick={() => setHeaderAssignOpen((value) => !value)}
+                onClick={() => {
+                  setHeaderAssignOpen((value) => !value);
+                  setSnoozeOpen(false);
+                  setHeaderToolsOpen(false);
+                  setHeaderMoreOpen(false);
+                }}
                 disabled={!selectedId || isArchived}
                 title="تعيين موظف"
+                aria-expanded={headerAssignOpen}
               >
                 👤
               </button>
               {headerAssignOpen && selectedId && (
-                <div className="snooze-menu inbox-assign-menu">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void updateConversation({ assigned_membership_id: null }).then(() => setHeaderAssignOpen(false));
-                    }}
-                  >
-                    غير معيّنة
-                  </button>
-                  {(employeesQuery.data ?? []).map((item: { membership_id: string; full_name: string; role: string }) => (
+                <div className="snooze-menu inbox-assign-menu" role="menu" aria-label="تعيين المحادثة">
+                  <div className="inbox-menu-section">
+                    <p className="inbox-menu-heading">المسؤول عن المحادثة</p>
                     <button
-                      key={item.membership_id}
                       type="button"
+                      role="menuitemradio"
+                      aria-checked={!selectedConversation?.assigned_membership_id}
+                      className={!selectedConversation?.assigned_membership_id ? "is-selected" : undefined}
                       onClick={() => {
-                        void updateConversation({ assigned_membership_id: item.membership_id }).then(() =>
-                          setHeaderAssignOpen(false)
-                        );
+                        void updateConversation({ assigned_membership_id: null }).then(() => setHeaderAssignOpen(false));
                       }}
                     >
-                      {item.full_name} · {item.role}
+                      <span className="inbox-menu-item-main">
+                        <strong>غير معيّنة</strong>
+                        <small>تعود للطابور العام</small>
+                      </span>
                     </button>
-                  ))}
-                  <button type="button" disabled>
-                    مساعدون (بدون نقل التعيين)
-                  </button>
-                  {(employeesQuery.data ?? []).map((item: { membership_id: string; full_name: string; role: string }) => {
-                    const current = selectedConversation?.collaborator_membership_ids ?? [];
-                    const isHelper = current.includes(item.membership_id);
-                    return (
-                      <button
-                        key={`helper-${item.membership_id}`}
-                        type="button"
-                        onClick={() => {
-                          const next = isHelper
-                            ? current.filter((id) => id !== item.membership_id)
-                            : [...current, item.membership_id];
-                          void updateConversation({ collaborator_membership_ids: next }).then(() =>
-                            setHeaderAssignOpen(false)
-                          );
-                        }}
-                      >
-                        {isHelper ? "✓ " : "+ "}
-                        {item.full_name} · مساعد
-                      </button>
-                    );
-                  })}
+                    {(employeesQuery.data ?? []).map((item: { membership_id: string; full_name: string; role: string }) => {
+                      const selected = selectedConversation?.assigned_membership_id === item.membership_id;
+                      return (
+                        <button
+                          key={item.membership_id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={selected}
+                          className={selected ? "is-selected" : undefined}
+                          onClick={() => {
+                            void updateConversation({ assigned_membership_id: item.membership_id }).then(() =>
+                              setHeaderAssignOpen(false)
+                            );
+                          }}
+                        >
+                          <span className="inbox-menu-avatar" aria-hidden>
+                            {item.full_name.slice(0, 1).toUpperCase()}
+                          </span>
+                          <span className="inbox-menu-item-main">
+                            <strong>{item.full_name}</strong>
+                            <small>{formatRoleLabel(item.role as MembershipRole)}</small>
+                          </span>
+                          {selected ? <span className="inbox-menu-check" aria-hidden>✓</span> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="inbox-menu-section">
+                    <p className="inbox-menu-heading">مساعدون</p>
+                    <p className="inbox-menu-hint">يمكنهم المساعدة دون نقل التعيين</p>
+                    {(employeesQuery.data ?? []).map((item: { membership_id: string; full_name: string; role: string }) => {
+                      const current = selectedConversation?.collaborator_membership_ids ?? [];
+                      const isHelper = current.includes(item.membership_id);
+                      return (
+                        <button
+                          key={`helper-${item.membership_id}`}
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={isHelper}
+                          className={isHelper ? "is-selected" : undefined}
+                          onClick={() => {
+                            const next = isHelper
+                              ? current.filter((id) => id !== item.membership_id)
+                              : [...current, item.membership_id];
+                            void updateConversation({ collaborator_membership_ids: next });
+                          }}
+                        >
+                          <span className="inbox-menu-avatar" aria-hidden>
+                            {item.full_name.slice(0, 1).toUpperCase()}
+                          </span>
+                          <span className="inbox-menu-item-main">
+                            <strong>{item.full_name}</strong>
+                            <small>{formatRoleLabel(item.role as MembershipRole)}</small>
+                          </span>
+                          <span className="inbox-menu-check" aria-hidden>{isHelper ? "✓" : "+"}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
             <button type="button" className="secondary-action" onClick={() => void toggleStar()} disabled={!selectedId}>{selectedConversation?.is_starred ? "★" : "☆"}</button>
             <div className="snooze-menu-wrap">
-              <button type="button" className="secondary-action" onClick={() => setSnoozeOpen((value) => !value)} disabled={!selectedId || isArchived}>⏰</button>
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => {
+                  setSnoozeOpen((value) => !value);
+                  setHeaderAssignOpen(false);
+                  setHeaderToolsOpen(false);
+                  setHeaderMoreOpen(false);
+                }}
+                disabled={!selectedId || isArchived}
+                aria-expanded={snoozeOpen}
+              >
+                ⏰
+              </button>
               {snoozeOpen && selectedId && (
-                <div className="snooze-menu">
-                  <button type="button" onClick={() => void snoozeHours(1)}>1 ساعة</button>
-                  <button type="button" onClick={() => void snoozeHours(4)}>4 ساعات</button>
-                  <button type="button" onClick={() => void snoozeUntil(snoozeUntilTomorrowMorning())}>غداً 9 ص</button>
-                  <button type="button" onClick={() => void updateConversation({ snoozed_until: null }).then(() => setSnoozeOpen(false))}>إلغاء التأجيل</button>
+                <div className="snooze-menu" role="menu" aria-label="تأجيل المحادثة">
+                  <button type="button" role="menuitem" onClick={() => void snoozeHours(1)}>1 ساعة</button>
+                  <button type="button" role="menuitem" onClick={() => void snoozeHours(4)}>4 ساعات</button>
+                  <button type="button" role="menuitem" onClick={() => void snoozeUntil(snoozeUntilTomorrowMorning())}>غداً 9 ص</button>
+                  <button type="button" role="menuitem" onClick={() => void updateConversation({ snoozed_until: null }).then(() => setSnoozeOpen(false))}>إلغاء التأجيل</button>
                 </div>
               )}
             </div>
@@ -2127,6 +2237,7 @@ export default function InboxPage() {
                   setHeaderToolsOpen((value) => !value);
                   setHeaderAssignOpen(false);
                   setSnoozeOpen(false);
+                  setHeaderMoreOpen(false);
                 }}
                 disabled={!selectedId}
                 title={t("shell.toolsMenu")}
@@ -2173,7 +2284,39 @@ export default function InboxPage() {
                 </div>
               )}
             </div>
-            <button className="icon-button details-toggle" onClick={() => setDetailsOpen((value) => !value)} aria-label="تفاصيل العميل">•••</button>
+            <div className="snooze-menu-wrap">
+              <button
+                className="icon-button details-toggle"
+                type="button"
+                onClick={() => {
+                  setHeaderMoreOpen((value) => !value);
+                  setHeaderAssignOpen(false);
+                  setSnoozeOpen(false);
+                  setHeaderToolsOpen(false);
+                }}
+                disabled={!selectedId}
+                aria-label="المزيد"
+                aria-expanded={headerMoreOpen}
+                title="المزيد"
+              >
+                •••
+              </button>
+              {headerMoreOpen && selectedId && (
+                <div className="snooze-menu inbox-header-more-menu" role="menu" aria-label="المزيد">
+                  <button type="button" role="menuitem" onClick={openCustomerDetails}>
+                    تفاصيل العميل
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => void copyCustomerPhone()}>
+                    نسخ الرقم
+                  </button>
+                  <div className="inbox-header-tools-meta">
+                    <span className={`priority-badge priority-${selectedConversation?.priority ?? "normal"}`}>
+                      {priorityLabels[selectedConversation?.priority ?? "normal"]}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
         {selectedId && (
@@ -2563,7 +2706,7 @@ export default function InboxPage() {
             >
               🛒 منتج
             </button>
-            <div className="composer-more">
+            <div className="composer-more" ref={composerMoreRef}>
               <button
                 type="button"
                 className={`composer-tool-btn${composerMoreOpen || shortcutsOpen || replyButtonsOpen || listMessageOpen || flowSendOpen ? " active" : ""}`}
@@ -2572,6 +2715,10 @@ export default function InboxPage() {
                   setSnippetsOpen(false);
                   setEmojiOpen(false);
                   setProductPickerOpen(false);
+                  setHeaderAssignOpen(false);
+                  setHeaderToolsOpen(false);
+                  setHeaderMoreOpen(false);
+                  setSnoozeOpen(false);
                 }}
                 disabled={!selectedId}
                 title="المزيد من أدوات الكتابة"
@@ -2941,7 +3088,7 @@ export default function InboxPage() {
         />
       </section>
 
-      <aside className="customer-panel"><button className="panel-close" onClick={() => setDetailsOpen(false)}>×</button><div className="customer-profile"><div className="avatar avatar-large">{(selectedConversation?.contact_name || selectedConversation?.contact_address || "?").slice(0, 2).toUpperCase()}</div><h3>{selectedConversation?.contact_name || "عميل"}</h3><span dir="ltr">{selectedConversation?.contact_address}</span>
+      <aside className="customer-panel" ref={customerPanelRef}><button className="panel-close" onClick={() => setDetailsOpen(false)}>×</button><div className="customer-profile"><div className="avatar avatar-large">{(selectedConversation?.contact_name || selectedConversation?.contact_address || "?").slice(0, 2).toUpperCase()}</div><h3>{selectedConversation?.contact_name || "عميل"}</h3><span dir="ltr">{selectedConversation?.contact_address}</span>
         {selectedConversation && (
           <div className="customer-link-row">
             <Link to={`/contacts?q=${encodeURIComponent(selectedConversation.contact_address)}`} className="secondary-button">ملف العميل</Link>
