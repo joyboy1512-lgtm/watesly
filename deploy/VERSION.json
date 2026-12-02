@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "3568536",
-    "git_commit_message": "Merge UX phase 1–2 shell and inbox density",
+    "git_commit": "cc0226a",
+    "git_commit_message": "Merge inbox menus polish",
     "alembic_head": "0079_messenger_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.47",
+    "frontend_version": "0.33.48",
     "live_assets": {
-      "js": "index-RBK2pHMD.js",
-      "css": "index-CQaOpCzP.css"
+      "js": "index-D4j0QYBG.js",
+      "css": "index-CD2ALjhQ.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.47",
+    "frontend": "0.33.48",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "3568536",
-  "notes": "UX phase 1-2: grouped sidebar, topbar context, denser inbox filters/header"
+  "commit": "cc0226a",
+  "notes": "Inbox menus: assign redesign, outside-click dismiss, working more menu"
 }

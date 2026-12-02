@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-02) — Inbox menus polish
+
+| Item | Value |
+|------|-------|
+| Commit | `cc0226a` |
+| Alembic | `0079_messenger_accounts` |
+| Frontend | `0.33.48` |
+| Live assets | `index-D4j0QYBG.js`, `index-CD2ALjhQ.css` |
+
 ### Production snapshot (2026-12-02) — UX phase 1–2 shell
 
 | Item | Value |
