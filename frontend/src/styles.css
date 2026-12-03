@@ -5390,6 +5390,14 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .assignments-filter-bar strong { display: block; font-size: 14px; }
 .assignments-filter-bar small { color: var(--muted); font-size: 12px; }
 .assignments-filter-bar select { min-width: 220px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }
+.assignments-forms-grid-single {
+  grid-template-columns: 1fr;
+  max-width: 920px;
+}
+.assignments-strategy-block {
+  display: grid;
+  gap: 10px;
+}
 .assignments-forms-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
