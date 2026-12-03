@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — Inbox top/list visual split
+
+| Item | Value |
+|------|-------|
+| Commit | `915798a` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.58` |
+| Live assets | `index-DXi8TLwA.js`, `index-BohyGAaN.css` |
+
 ### Production snapshot (2026-12-03) — Inbox chat-list calm colors
 
 | Item | Value |
