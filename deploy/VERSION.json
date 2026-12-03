@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "0b9bf22",
-    "git_commit_message": "Merge assignments UI mock match",
+    "git_commit": "66d762f",
+    "git_commit_message": "Merge inbox chat-list calm colors",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.56",
+    "frontend_version": "0.33.57",
     "live_assets": {
-      "js": "index-CVc8sQIz.js",
-      "css": "index-BHkFH-k_.css"
+      "js": "index-BizODvIA.js",
+      "css": "index-BNn9ukbw.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.56",
+    "frontend": "0.33.57",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "0b9bf22",
-  "notes": "Assignments page mock match: mint waiting card, white metrics, RTL teams table"
+  "commit": "66d762f",
+  "notes": "Inbox chat list calm colors: mint selection, white filters under green title strip"
 }
