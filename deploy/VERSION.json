@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "85d0d0d",
-    "git_commit_message": "Merge shift-aware assignment",
+    "git_commit": "29e4099",
+    "git_commit_message": "Merge remove assignments workload table",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.49",
+    "frontend_version": "0.33.50",
     "live_assets": {
-      "js": "index-trF7__pm.js",
+      "js": "index-CE7sh2MM.js",
       "css": "index-BSDtOtV9.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.49",
+    "frontend": "0.33.50",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "85d0d0d",
-  "notes": "Shift-aware assignment: team shifts + shift_least_open strategy"
+  "commit": "29e4099",
+  "notes": "Remove unused employee workload table from Assignments page"
 }
