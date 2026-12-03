@@ -7,7 +7,6 @@ import {
   type AssignmentTeam,
   type ShiftDayKey,
   type ShiftHours,
-  type WorkloadRow,
   channelsForBranch,
   DEFAULT_SHIFT_HOURS,
   employeesForBranch,
@@ -19,7 +18,7 @@ import {
   STRATEGY_HINTS,
   teamsForBranch
 } from "../lib/assignmentHelpers";
-import { employeeInitials, formatRoleLabel, type Employee } from "../lib/teamHelpers";
+import { formatRoleLabel, type Employee } from "../lib/teamHelpers";
 import { toastStore } from "../stores/toast";
 
 type Organization = { id: string; name: string };
@@ -168,10 +167,6 @@ export default function AssignmentsPage() {
     queryKey: ["assignment-rules"],
     queryFn: async () => (await api.get<AssignmentRule[]>("/assignments/rules")).data
   });
-  const workload = useQuery({
-    queryKey: ["team-workload"],
-    queryFn: async () => (await api.get<WorkloadRow[]>("/platform/team/workload")).data
-  });
   const supervisor = useQuery({
     queryKey: ["supervisor-summary"],
     queryFn: async () =>
@@ -256,16 +251,6 @@ export default function AssignmentsPage() {
     rules: visibleRules.filter((item) => item.is_active).length,
     members: visibleTeams.reduce((sum, item) => sum + item.membership_ids.length, 0)
   }), [visibleTeams, visibleRules]);
-
-  const workloadRows = useMemo(() => {
-    return (workload.data ?? [])
-      .map((row) => ({
-        ...row,
-        employee: employeeMap.get(row.membership_id)
-      }))
-      .filter((row) => !branchFilter || (row.employee?.organization_ids ?? []).includes(branchFilter))
-      .sort((a, b) => b.open_conversations - a.open_conversations);
-  }, [workload.data, employeeMap, branchFilter]);
 
   async function createTeam(event: FormEvent) {
     event.preventDefault();
@@ -427,12 +412,6 @@ export default function AssignmentsPage() {
     );
   }
 
-  function workloadBadgeClass(count: number): string {
-    if (count >= 8) return "assignments-load-badge assignments-load-high";
-    if (count >= 4) return "assignments-load-badge assignments-load-medium";
-    return "assignments-load-badge assignments-load-low";
-  }
-
   return (
     <main className="page assignments-page">
       <header className="page-header assignments-hero">
@@ -448,11 +427,10 @@ export default function AssignmentsPage() {
         <article className="admin-stat-card admin-stat-card-brand"><span>بانتظار التعيين</span><strong>{supervisor.isLoading ? "…" : supervisor.data?.waiting_conversations ?? 0}</strong></article>
         <article className="admin-stat-card admin-stat-card-brand"><span>فرق التوزيع</span><strong>{stats.teams}</strong></article>
         <article className="admin-stat-card admin-stat-card-brand"><span>قواعد نشطة</span><strong>{stats.rules}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>حمل الموظفين</span><strong>{workloadRows.reduce((s, r) => s + r.open_conversations, 0)}</strong></article>
       </section>
 
       {!branchFilter && (
-        <p className="hint-text">اختر الفرع أولاً لعرض الفرق والقواعد وحمل الموظفين لهذا الفرع.</p>
+        <p className="hint-text">اختر الفرع أولاً لعرض الفرق والقواعد لهذا الفرع.</p>
       )}
       {branchFilter && visibleTeams.length === 0 && (
         <div className="card assignments-empty-cta">
@@ -778,47 +756,6 @@ export default function AssignmentsPage() {
             </form>
           )}
         </article>
-      </section>
-
-      <section className="card admin-table-card assignments-table-card">
-        <div className="admin-table-header assignments-table-title">
-          <div>
-            <h2>حمل الموظفين الآن</h2>
-            <small>عدد المحادثات المفتوحة/المعلّقة لكل موظف</small>
-          </div>
-        </div>
-        <div className="admin-table-wrap">
-          <table className="admin-erp-table assignments-erp-table">
-            <thead>
-              <tr>
-                <th>الموظف</th>
-                <th>الدور</th>
-                <th>محادثات مفتوحة</th>
-              </tr>
-            </thead>
-            <tbody>
-              {workloadRows.length === 0 && (
-                <tr><td colSpan={3} className="admin-table-empty">لا توجد بيانات حمل.</td></tr>
-              )}
-              {workloadRows.map((row) => (
-                <tr key={row.membership_id}>
-                  <td>
-                    <div className="admin-employee-cell">
-                      <div className="admin-avatar">
-                        {row.employee ? employeeInitials(row.employee) : "?"}
-                      </div>
-                      <div className="admin-cell-main">
-                        <strong>{row.employee?.full_name ?? row.membership_id.slice(0, 8)}</strong>
-                      </div>
-                    </div>
-                  </td>
-                  <td>{row.employee ? formatRoleLabel(row.employee.role) : row.role}</td>
-                  <td><span className={workloadBadgeClass(row.open_conversations)}>{row.open_conversations}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </section>
 
       <section className="card admin-table-card assignments-table-card">

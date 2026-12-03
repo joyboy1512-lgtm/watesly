@@ -28,12 +28,6 @@ export type AssignmentRule = {
   is_active: boolean;
 };
 
-export type WorkloadRow = {
-  membership_id: string;
-  role: string;
-  open_conversations: number;
-};
-
 export const SHIFT_DAY_LABELS: Record<ShiftDayKey, string> = {
   mon: "الإثنين",
   tue: "الثلاثاء",
