@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "85d4fe2",
-    "git_commit_message": "Merge inbox WhatsApp layout polish",
+    "git_commit": "44d61b9",
+    "git_commit_message": "Merge inbox header dropdown menu into production-unified",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.60",
+    "frontend_version": "0.33.61",
     "live_assets": {
-      "js": "index-BKIF2bng.js",
-      "css": "index-CJXt4PaT.css"
+      "js": "index-DGRfqsdL.js",
+      "css": "index-Ch4TJqoM.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.60",
+    "frontend": "0.33.61",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "85d4fe2",
-  "notes": "Inbox WA layout: tool-sized header mark, aligned name/phone, larger list preview mark"
+  "commit": "44d61b9",
+  "notes": "Inbox list header ⋯ menu + compact chips (الكل/لي/تنتظر ردي/غير مقروء)"
 }
