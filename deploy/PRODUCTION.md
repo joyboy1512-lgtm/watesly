@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — Assignments prestige UI
+
+| Item | Value |
+|------|-------|
+| Commit | `27bb8e5` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.54` |
+| Live assets | `index-Csi2l4PQ.js`, `index-BjMfC9ol.css` |
+
 ### Production snapshot (2026-12-03) — Assignments create full-width layout
 
 | Item | Value |
