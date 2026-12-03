@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "a992cb7",
-    "git_commit_message": "Merge one-step assignment activate",
+    "git_commit": "6b74f26",
+    "git_commit_message": "Merge assignments create full-width layout",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.52",
+    "frontend_version": "0.33.53",
     "live_assets": {
-      "js": "index-D6n522bc.js",
-      "css": "index-dF_GKQ-M.css"
+      "js": "index-BVx9DhDC.js",
+      "css": "index-B0tMxs4H.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.52",
+    "frontend": "0.33.53",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "a992cb7",
-  "notes": "One-step team create/edit activates distribution strategy"
+  "commit": "6b74f26",
+  "notes": "Full-width assignment create: members and shift side by side"
 }
