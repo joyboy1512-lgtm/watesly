@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — Unify assignments teams/rules table
+
+| Item | Value |
+|------|-------|
+| Commit | `3e0ba2f` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.51` |
+| Live assets | `index-BK6WyZR-.js`, `index-DFTJrXw3.css` |
+
 ### Production snapshot (2026-12-03) — Remove assignments workload table
 
 | Item | Value |

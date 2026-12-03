@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "29e4099",
-    "git_commit_message": "Merge remove assignments workload table",
+    "git_commit": "3e0ba2f",
+    "git_commit_message": "Merge unify assignments teams and rules table",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.50",
+    "frontend_version": "0.33.51",
     "live_assets": {
-      "js": "index-CE7sh2MM.js",
-      "css": "index-BSDtOtV9.css"
+      "js": "index-BK6WyZR-.js",
+      "css": "index-DFTJrXw3.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.50",
+    "frontend": "0.33.51",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "29e4099",
-  "notes": "Remove unused employee workload table from Assignments page"
+  "commit": "3e0ba2f",
+  "notes": "Unify assignment teams and rules into one expandable table with organized member picker"
 }
