@@ -135,6 +135,8 @@ export default function InboxPage() {
   const urlNeedsReply = searchParams.get("needs_reply");
   const urlSlaBreached = searchParams.get("sla_breached");
   const urlOrganizationId = searchParams.get("organization_id");
+  const urlOpenOnly = searchParams.get("open_only");
+  const openOnly = urlOpenOnly === "1" || urlOpenOnly === "true";
   const slaBreachedOnly = urlSlaBreached === "1" || urlSlaBreached === "true";
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -246,6 +248,7 @@ export default function InboxPage() {
       showSnoozed,
       engagedOnly,
       needsReplyOnly,
+      openOnly,
       listLimit,
       channelFilter,
       workspaceOrganizationId,
@@ -260,6 +263,7 @@ export default function InboxPage() {
         limit: listLimit
       };
       if (needsReplyOnly) params.needs_reply = true;
+      if (openOnly) params.open_only = true;
       if (channelFilter) params.channel_id = channelFilter;
       if (workspaceOrganizationId) params.organization_id = workspaceOrganizationId;
       if (

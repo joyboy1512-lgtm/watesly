@@ -114,3 +114,27 @@ export function teamsForBranch(teams: AssignmentTeam[], organizationId: string):
   if (!organizationId) return teams;
   return teams.filter((item) => item.organization_id === organizationId);
 }
+
+/** Deep-link to inbox assignment queue matching GET /assignments/waiting-summary. */
+export function buildWaitingAssignmentInboxHref(organizationId?: string | null): string {
+  const params = new URLSearchParams({
+    filter: "all",
+    inbox_scope: "unassigned",
+    open_only: "1"
+  });
+  if (organizationId) params.set("organization_id", organizationId);
+  return `/inbox?${params.toString()}`;
+}
+
+export function waitingAssignmentScopeLabel(
+  organizationId: string,
+  organizationName?: string | null
+): string {
+  if (organizationId && organizationName) {
+    return `بانتظار التعيين في فرع ${organizationName}`;
+  }
+  if (organizationId) {
+    return "بانتظار التعيين في الفرع المحدد";
+  }
+  return "بانتظار التعيين في كل الفروع";
+}

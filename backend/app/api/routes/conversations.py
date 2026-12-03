@@ -109,6 +109,10 @@ async def get_conversations(
         None,
         description="When true, only conversations waiting for a reply (latest inbound, open/pending)",
     ),
+    open_only: bool = Query(
+        False,
+        description="When true, only OPEN/PENDING conversations (assignment queue)",
+    ),
     context: AuthContext = Depends(require_permissions(Permission.CONVERSATIONS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ) -> list[ConversationResponse]:
@@ -127,6 +131,7 @@ async def get_conversations(
         inbox_scope=inbox_scope,
         custom_inbox_id=custom_inbox_id,
         needs_reply=needs_reply,
+        open_only=open_only,
     )
     conversation_ids = [row[0].id for row in rows]
     last_inbound_map = await get_last_inbound_by_conversation(db, conversation_ids)

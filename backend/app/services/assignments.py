@@ -652,3 +652,82 @@ async def simulate_assignment(
             "تبقى المحادثة بدون مسؤول في طابور الانتظار"
         ),
     }
+
+
+async def waiting_assignment_summary(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    membership: Membership,
+    organization_id: UUID | None = None,
+) -> dict:
+    """Count open/pending unassigned conversations matching the inbox assignment queue.
+
+    Uses the same permission and channel scoping as GET /conversations with
+    inbox_scope=unassigned&open_only=true&engaged_only=false.
+    """
+    from datetime import UTC, datetime
+
+    from app.models.contact import Contact
+    from app.services.conversations import (
+        _accessible_channel_ids,
+        _limited_to_assigned_conversations,
+    )
+
+    now = datetime.now(UTC)
+    if _limited_to_assigned_conversations(membership):
+        return {
+            "waiting_assignment_count": 0,
+            "oldest_waiting_minutes": None,
+            "oldest_waiting_at": None,
+            "oldest_waiting_reason": None,
+            "organization_id": str(organization_id) if organization_id else None,
+            "scope_label_key": "branch" if organization_id else "all",
+        }
+
+    query = (
+        select(Conversation.last_message_at, Conversation.created_at)
+        .join(Contact, Contact.id == Conversation.contact_id)
+        .where(
+            Conversation.account_id == account_id,
+            Conversation.deleted_at.is_(None),
+            Contact.deleted_at.is_(None),
+            Conversation.archived_at.is_(None),
+            Conversation.assigned_membership_id.is_(None),
+            Conversation.status.in_([ConversationStatus.OPEN, ConversationStatus.PENDING]),
+            (Conversation.snoozed_until.is_(None)) | (Conversation.snoozed_until <= now),
+        )
+    )
+    if organization_id is not None:
+        query = query.where(Conversation.organization_id == organization_id)
+
+    accessible = await _accessible_channel_ids(
+        db, account_id=account_id, membership=membership
+    )
+    if accessible is not None:
+        query = query.where(Conversation.channel_id.in_(accessible))
+
+    rows = list((await db.execute(query)).all())
+    count = len(rows)
+    oldest_at = None
+    oldest_minutes = None
+    for last_message_at, created_at in rows:
+        candidate = last_message_at or created_at
+        if candidate is None:
+            continue
+        if candidate.tzinfo is None:
+            candidate = candidate.replace(tzinfo=UTC)
+        if oldest_at is None or candidate < oldest_at:
+            oldest_at = candidate
+    if oldest_at is not None:
+        oldest_minutes = max(0, int((now - oldest_at).total_seconds() // 60))
+
+    return {
+        "waiting_assignment_count": count,
+        "oldest_waiting_minutes": oldest_minutes,
+        "oldest_waiting_at": oldest_at.isoformat() if oldest_at else None,
+        # No persisted assignment-queue reason field — never invent one.
+        "oldest_waiting_reason": None,
+        "organization_id": str(organization_id) if organization_id else None,
+        "scope_label_key": "branch" if organization_id else "all",
+    }
