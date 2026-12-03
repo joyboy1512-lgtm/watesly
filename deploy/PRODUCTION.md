@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — Assignments waiting drilldown
+
+| Item | Value |
+|------|-------|
+| Commit | `7202e53` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.55` |
+| Live assets | `index-kCdjG0Bs.js`, `index-DlvgImt1.css` |
+
 ### Production snapshot (2026-12-03) — Assignments prestige UI
 
 | Item | Value |
