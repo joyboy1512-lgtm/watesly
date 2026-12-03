@@ -69,20 +69,6 @@ type TemplateOption = { id: string; name: string; status: string; body_text: str
 type ChannelOption = { id: string; name: string; phone: string | null; type: string; messagingReady: boolean };
 type WhatsAppAccountRow = { id: string; channel_id: string; channel_name?: string | null; display_phone_number?: string | null };
 type ChannelThread = { conversation_id: string; channel_id: string; channel_name: string; display_phone_number: string | null; status: string };
-type CustomInboxRow = {
-  id: string;
-  name: string;
-  description: string | null;
-  filters: {
-    tag_ids?: string[];
-    assigned_membership_id?: string | null;
-    priority?: string | null;
-    status?: string | null;
-    starred?: boolean | null;
-    needs_reply?: boolean | null;
-    channel_type?: string | null;
-  };
-};
 const priorityLabels: Record<string, string> = { low: "منخفضة", normal: "عادية", high: "مرتفعة", urgent: "عاجلة" };
 const CHANNEL_TYPE_SHORT: Record<string, string> = {
   whatsapp: "WA",
@@ -147,7 +133,7 @@ export default function InboxPage() {
   const [noteText, setNoteText] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(() => {
     const allowed: InboxFilter[] = ["engaged", "all", "unread", "waiting", "mine", "starred", "archived", "snoozed"];
-    return allowed.includes(urlFilter as InboxFilter) ? (urlFilter as InboxFilter) : "engaged";
+    return allowed.includes(urlFilter as InboxFilter) ? (urlFilter as InboxFilter) : "all";
   });
   const [listLimit, setListLimit] = useState(INBOX_CONVERSATIONS_PAGE_SIZE);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -205,13 +191,13 @@ export default function InboxPage() {
   const [headerAssignOpen, setHeaderAssignOpen] = useState(false);
   const [headerToolsOpen, setHeaderToolsOpen] = useState(false);
   const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
-  const [listMoreFiltersOpen, setListMoreFiltersOpen] = useState(false);
-  const [listMoreScopeOpen, setListMoreScopeOpen] = useState(false);
+  const [listMenuOpen, setListMenuOpen] = useState(false);
+  const [listSelectMode, setListSelectMode] = useState(false);
+  const listMenuRef = useRef<HTMLDivElement>(null);
   const headerMenusRef = useRef<HTMLDivElement>(null);
   const composerMoreRef = useRef<HTMLDivElement>(null);
   const customerPanelRef = useRef<HTMLElement>(null);
   const [sendAndClose, setSendAndClose] = useState(false);
-  const [newCustomInboxName, setNewCustomInboxName] = useState("");
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [composerMoreOpen, setComposerMoreOpen] = useState(false);
@@ -315,15 +301,6 @@ export default function InboxPage() {
       setWorkspaceOrganizationId(urlOrganizationId);
     }
   }, [urlOrganizationId, workspaceOrganizationId, setWorkspaceOrganizationId]);
-  const customInboxesQuery = useQuery({
-    queryKey: ["custom-inboxes", workspaceOrganizationId],
-    queryFn: async () =>
-      (
-        await api.get<CustomInboxRow[]>("/inbox-tools/custom-inboxes", {
-          params: workspaceOrganizationId ? { organization_id: workspaceOrganizationId } : undefined
-        })
-      ).data
-  });
   const channelsQuery = useQuery({
     queryKey: ["channels"],
     queryFn: async () =>
@@ -711,15 +688,17 @@ export default function InboxPage() {
     setHeaderToolsOpen(false);
     setHeaderMoreOpen(false);
     setComposerMoreOpen(false);
+    setListMenuOpen(false);
   }
 
   useEffect(() => {
-    const anyOpen = headerAssignOpen || snoozeOpen || headerToolsOpen || headerMoreOpen || composerMoreOpen;
+    const anyOpen = headerAssignOpen || snoozeOpen || headerToolsOpen || headerMoreOpen || composerMoreOpen || listMenuOpen;
     if (!anyOpen) return;
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Node;
       if (headerMenusRef.current?.contains(target)) return;
       if (composerMoreRef.current?.contains(target)) return;
+      if (listMenuRef.current?.contains(target)) return;
       closeFloatingMenus();
     }
     function onKeyDown(event: globalThis.KeyboardEvent) {
@@ -731,7 +710,7 @@ export default function InboxPage() {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [headerAssignOpen, snoozeOpen, headerToolsOpen, headerMoreOpen, composerMoreOpen]);
+  }, [headerAssignOpen, snoozeOpen, headerToolsOpen, headerMoreOpen, composerMoreOpen, listMenuOpen]);
 
   function openCustomerDetails() {
     setDetailsOpen(true);
@@ -1418,6 +1397,66 @@ export default function InboxPage() {
     setCheckedIds([]);
   }
 
+  function exitListSelectMode() {
+    setCheckedIds([]);
+    setListSelectMode(false);
+  }
+
+  function applyInboxView(options: { filter?: InboxFilter; scope?: InboxScope }) {
+    const nextFilter = options.filter ?? filter;
+    const nextScope = options.scope ?? inboxScope;
+    if (options.filter != null) setFilter(nextFilter);
+    if (options.scope != null) {
+      setInboxScope(nextScope);
+      if (nextScope !== "custom") setCustomInboxId("");
+    }
+    const next = new URLSearchParams(searchParams);
+    if (options.filter != null) {
+      if (nextFilter === "engaged") next.delete("filter");
+      else next.set("filter", nextFilter);
+      if (nextFilter === "waiting") next.set("needs_reply", "1");
+      else next.delete("needs_reply");
+    }
+    if (options.scope != null) {
+      if (nextScope === "all") next.delete("inbox_scope");
+      else next.set("inbox_scope", nextScope);
+    }
+    setSearchParams(next, { replace: true });
+  }
+
+  function applyInboxFilter(nextFilter: InboxFilter) {
+    applyInboxView({ filter: nextFilter });
+  }
+
+  function applyInboxScope(nextScope: InboxScope) {
+    applyInboxView({ scope: nextScope });
+  }
+
+  async function markAllVisibleAsRead() {
+    const targets = filtered.filter((item) => (item.unread_count ?? 0) > 0);
+    if (!targets.length) {
+      toastStore.getState().show("لا توجد محادثات غير مقروءة في القائمة الحالية.", "info");
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        targets.map((item) => api.post(`/conversations/${item.id}/read`, undefined, silentRequest))
+      );
+      const failed = results.filter((item) => item.status === "rejected").length;
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      if (failed) {
+        toastStore.getState().show(`تعذر تعليم ${failed.toLocaleString("ar")} محادثة كمقروءة.`, "error");
+      } else {
+        toastStore.getState().show(`تم تعليم ${targets.length.toLocaleString("ar")} محادثة كمقروءة.`, "success");
+      }
+    } catch {
+      toastStore.getState().show("تعذر تعليم المحادثات كمقروءة.", "error");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function archiveConversationIds(ids: string[]) {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return;
@@ -1433,22 +1472,6 @@ export default function InboxPage() {
       toastStore.getState().show("تعذر أرشفة بعض المحادثات.", "error");
     } finally {
       setBulkBusy(false);
-    }
-  }
-  async function createCustomInbox() {
-    const name = newCustomInboxName.trim();
-    if (!name) return;
-    try {
-      await api.post("/inbox-tools/custom-inboxes", {
-        name,
-        organization_id: workspaceOrganizationId || null,
-        filters: { needs_reply: true }
-      });
-      setNewCustomInboxName("");
-      await customInboxesQuery.refetch();
-      toastStore.getState().show("تم إنشاء إنبوكس مخصص.", "success");
-    } catch {
-      toastStore.getState().show("تعذر إنشاء الإنبوكس.", "error");
     }
   }
   async function saveShortcutNote(kind: "ticket" | "order", details: string) {
@@ -1669,27 +1692,22 @@ export default function InboxPage() {
     unread: "غير مقروء",
     waiting: "تنتظر ردّي",
     mine: "المعيّنة لي",
-    starred: "⭐ مميزة",
+    starred: "المميز بنجمة",
     snoozed: "مؤجلة",
     archived: "مؤرشفة"
   };
-  const primaryFilters: InboxFilter[] = ["engaged", "waiting", "all"];
-  const secondaryFilters: InboxFilter[] = ["unread", "mine", "starred", "snoozed", "archived"];
-  const primaryScopes = [
-    ["all", "الكل"],
-    ["mine", "لي"],
-    ["unassigned", "غير معيّنة"]
-  ] as const;
-  const secondaryScopes = [
-    ["team", "الفريق"],
-    ["collaborations", "مساعدات"],
-    ["blocked", "محظورة"],
-    ["custom", "مخصص"]
-  ] as const;
-  const secondaryFilterActive = secondaryFilters.includes(filter);
-  const secondaryScopeActive = secondaryScopes.some(([value]) => value === inboxScope);
-  const showSecondaryFilters = listMoreFiltersOpen || secondaryFilterActive;
-  const showSecondaryScopes = listMoreScopeOpen || secondaryScopeActive;
+  const menuOnlyFilterActive = filter === "starred" || filter === "snoozed" || filter === "archived" || filter === "mine";
+  const menuOnlyScopeActive =
+    inboxScope === "unassigned" ||
+    inboxScope === "team" ||
+    inboxScope === "blocked" ||
+    inboxScope === "collaborations" ||
+    inboxScope === "custom";
+  const listMenuActive = menuOnlyFilterActive || menuOnlyScopeActive || listSelectMode;
+  const quickChipAllActive = inboxScope === "all" && filter === "all";
+  const quickChipMineActive = inboxScope === "mine" && filter !== "waiting" && filter !== "unread";
+  const quickChipWaitingActive = filter === "waiting";
+  const quickChipUnreadActive = filter === "unread";
   const canLoadMore =
     !conversationsQuery.isLoading &&
     conversations.length >= listLimit &&
@@ -1698,7 +1716,7 @@ export default function InboxPage() {
 
   return (
     <main className={`inbox-workspace ${detailsOpen ? "details-open" : ""}`}>
-      <aside className={`conversation-column ${selectedId ? "has-selection" : ""}`}>
+      <aside className={`conversation-column ${selectedId ? "has-selection" : ""}${listSelectMode ? " list-select-mode" : ""}`}>
         <div className="conversation-column-top">
           <div className="conversation-column-header">
             <div className="conversation-column-title">
@@ -1708,22 +1726,131 @@ export default function InboxPage() {
               </span>
             </div>
             <div className="inbox-column-actions">
-              <button
-                type="button"
-                className="secondary-button compact inbox-new-conversation-button"
-                onClick={() => {
-                  setNewConversationOpen((value) => !value);
-                  if (!newConversationChannelId && whatsappChannelOptions[0]) {
-                    setNewConversationChannelId(
-                      channelFilter && whatsappChannelOptions.some((item) => item.id === channelFilter)
-                        ? channelFilter
-                        : whatsappChannelOptions[0].id
-                    );
-                  }
-                }}
-              >
-                + محادثة
-              </button>
+              <div className="snooze-menu-wrap inbox-list-menu-wrap" ref={listMenuRef}>
+                <button
+                  type="button"
+                  className={`secondary-button compact inbox-list-menu-button${listMenuActive || listMenuOpen ? " is-active" : ""}`}
+                  aria-expanded={listMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="قائمة المحادثات"
+                  title="قائمة المحادثات"
+                  onClick={() => setListMenuOpen((value) => !value)}
+                >
+                  ⋯
+                </button>
+                {listMenuOpen && (
+                  <div className="snooze-menu inbox-list-menu" role="menu" aria-label="إجراءات القائمة">
+                    <div className="inbox-menu-section">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          setNewConversationOpen(true);
+                          if (!newConversationChannelId && whatsappChannelOptions[0]) {
+                            setNewConversationChannelId(
+                              channelFilter && whatsappChannelOptions.some((item) => item.id === channelFilter)
+                                ? channelFilter
+                                : whatsappChannelOptions[0].id
+                            );
+                          }
+                        }}
+                      >
+                        إضافة محادثة
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          setListSelectMode(true);
+                        }}
+                      >
+                        اختيار الشات
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={filter === "starred" ? "is-active" : undefined}
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          applyInboxFilter("starred");
+                        }}
+                      >
+                        المميز بنجمة
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={bulkBusy}
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          void markAllVisibleAsRead();
+                        }}
+                      >
+                        تعليم الكل كمقروء
+                      </button>
+                    </div>
+                    <div className="inbox-menu-section">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={inboxScope === "unassigned" ? "is-active" : undefined}
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          applyInboxScope("unassigned");
+                        }}
+                      >
+                        غير معيّنة
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={inboxScope === "team" ? "is-active" : undefined}
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          applyInboxScope("team");
+                        }}
+                      >
+                        الفريق
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={filter === "snoozed" ? "is-active" : undefined}
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          applyInboxFilter("snoozed");
+                        }}
+                      >
+                        مؤجلة
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={filter === "archived" ? "is-active" : undefined}
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          applyInboxFilter("archived");
+                        }}
+                      >
+                        مؤرشفة
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={inboxScope === "blocked" ? "is-active" : undefined}
+                        onClick={() => {
+                          setListMenuOpen(false);
+                          applyInboxScope("blocked");
+                        }}
+                      >
+                        محظورة
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
           {newConversationOpen && (
@@ -1768,78 +1895,6 @@ export default function InboxPage() {
             </form>
           )}
           <div className="conversation-search"><Icon name="search" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اسم، رقم أو نص رسالة" aria-label="بحث في المحادثات" /></div>
-          <div className="inbox-scope-tabs" role="tablist" aria-label="نوع الإنبوكس">
-            {primaryScopes.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={inboxScope === value ? "active" : ""}
-                onClick={() => {
-                  setInboxScope(value);
-                  setCustomInboxId("");
-                  const next = new URLSearchParams(searchParams);
-                  if (value === "all") next.delete("inbox_scope");
-                  else next.set("inbox_scope", value);
-                  setSearchParams(next, { replace: true });
-                }}
-              >
-                {label}
-              </button>
-            ))}
-            <button
-              type="button"
-              className={`inbox-filter-more${showSecondaryScopes ? " active" : ""}`}
-              aria-expanded={showSecondaryScopes}
-              onClick={() => setListMoreScopeOpen((value) => !value)}
-            >
-              {t("shell.moreScope")}
-              {secondaryScopeActive ? ` · ${secondaryScopes.find(([value]) => value === inboxScope)?.[1] ?? ""}` : ""}
-            </button>
-            {showSecondaryScopes &&
-              secondaryScopes.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={inboxScope === value ? "active" : ""}
-                  onClick={() => {
-                    setInboxScope(value);
-                    setListMoreScopeOpen(true);
-                    if (value !== "custom") setCustomInboxId("");
-                    const next = new URLSearchParams(searchParams);
-                    next.set("inbox_scope", value);
-                    setSearchParams(next, { replace: true });
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-          </div>
-          {inboxScope === "custom" && (
-            <div className="inbox-custom-inbox-bar">
-              <select
-                value={customInboxId}
-                onChange={(e) => setCustomInboxId(e.target.value)}
-                aria-label="إنبوكس مخصص"
-              >
-                <option value="">اختر إنبوكس مخصص</option>
-                {(customInboxesQuery.data ?? []).map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-              <div className="inbox-custom-inbox-create">
-                <input
-                  value={newCustomInboxName}
-                  onChange={(e) => setNewCustomInboxName(e.target.value)}
-                  placeholder="اسم إنبوكس جديد"
-                />
-                <button type="button" className="secondary-button compact" onClick={() => void createCustomInbox()}>
-                  +
-                </button>
-              </div>
-            </div>
-          )}
           {channelOptions.length > 1 && (
             <div className="inbox-channel-filter">
               <select
@@ -1858,61 +1913,62 @@ export default function InboxPage() {
               </select>
             </div>
           )}
-          <div className="filter-pills" role="tablist">
-            {primaryFilters.map((value) => (
-              <button
-                key={value}
-                className={filter === value ? "active" : ""}
-                onClick={() => {
-                  setFilter(value);
-                  const next = new URLSearchParams(searchParams);
-                  if (value === "engaged") next.delete("filter");
-                  else next.set("filter", value);
-                  if (value === "waiting") next.set("needs_reply", "1");
-                  else next.delete("needs_reply");
-                  setSearchParams(next, { replace: true });
-                }}
-                title={
-                  value === "engaged"
-                    ? "محادثات تفاعل معها العميل (رسالة أو زر)"
-                    : value === "all"
-                      ? "كل المحادثات بما فيها من لم يرد بعد الحملات"
-                      : undefined
-                }
-              >
-                {filterLabels[value]}
-                {value === "waiting" && waitingCount > 0 && ` (${waitingCount})`}
-              </button>
-            ))}
+          <div className="filter-pills inbox-quick-chips" role="tablist" aria-label="فلاتر سريعة">
             <button
               type="button"
-              className={`inbox-filter-more${showSecondaryFilters ? " active" : ""}`}
-              aria-expanded={showSecondaryFilters}
-              onClick={() => setListMoreFiltersOpen((value) => !value)}
+              className={quickChipAllActive ? "active" : ""}
+              onClick={() => applyInboxView({ scope: "all", filter: "all" })}
+              title="كل المحادثات بما فيها من لم يرد بعد الحملات"
             >
-              {t("shell.moreFilters")}
-              {secondaryFilterActive ? ` · ${filterLabels[filter]}` : ""}
+              الكل
             </button>
-            {showSecondaryFilters &&
-              secondaryFilters.map((value) => (
-                <button
-                  key={value}
-                  className={filter === value ? "active" : ""}
-                  onClick={() => {
-                    setFilter(value);
-                    setListMoreFiltersOpen(true);
-                    const next = new URLSearchParams(searchParams);
-                    if (value === "engaged") next.delete("filter");
-                    else next.set("filter", value);
-                    if (value === "waiting") next.set("needs_reply", "1");
-                    else next.delete("needs_reply");
-                    setSearchParams(next, { replace: true });
-                  }}
-                >
-                  {filterLabels[value]}
-                </button>
-              ))}
+            <button
+              type="button"
+              className={quickChipMineActive ? "active" : ""}
+              onClick={() => applyInboxView({ scope: "mine", filter: "all" })}
+            >
+              لي
+            </button>
+            <button
+              type="button"
+              className={quickChipWaitingActive ? "active" : ""}
+              onClick={() => applyInboxView({ filter: "waiting" })}
+            >
+              تنتظر ردّي
+              {waitingCount > 0 && ` (${waitingCount})`}
+            </button>
+            <button
+              type="button"
+              className={quickChipUnreadActive ? "active" : ""}
+              onClick={() => applyInboxView({ filter: "unread" })}
+            >
+              غير مقروء
+            </button>
           </div>
+          {(menuOnlyFilterActive || menuOnlyScopeActive) && (
+            <p className="hint-text inbox-list-limit-hint inbox-active-menu-filter">
+              العرض الحالي:{" "}
+              {menuOnlyFilterActive
+                ? filterLabels[filter]
+                : inboxScope === "unassigned"
+                  ? "غير معيّنة"
+                  : inboxScope === "team"
+                    ? "الفريق"
+                    : inboxScope === "blocked"
+                      ? "محظورة"
+                      : inboxScope === "collaborations"
+                        ? "مساعدات"
+                        : "مخصص"}
+              {" · "}
+              <button
+                type="button"
+                className="linkish-button"
+                onClick={() => applyInboxView({ scope: "all", filter: "all" })}
+              >
+                العودة للكل
+              </button>
+            </p>
+          )}
         </div>
         {engagedOnly && filter === "engaged" && (
           <p className="hint-text inbox-list-limit-hint">
@@ -1924,9 +1980,13 @@ export default function InboxPage() {
             يُعرض حتى {INBOX_CONVERSATIONS_LIMIT.toLocaleString("ar")} محادثة — استخدم البحث أو فلتر القناة للوصول لباقي العملاء.
           </p>
         )}
-        {checkedIds.length > 0 && (
+        {(listSelectMode || checkedIds.length > 0) && (
           <div className="inbox-bulk-bar" role="region" aria-label="إجراءات التحديد">
-            <strong>محدد: {checkedIds.length.toLocaleString("ar")}</strong>
+            <strong>
+              {checkedIds.length > 0
+                ? `محدد: ${checkedIds.length.toLocaleString("ar")}`
+                : "وضع التحديد"}
+            </strong>
             <div className="inbox-bulk-actions">
               <button type="button" className="secondary-button compact" onClick={toggleSelectAllVisible}>
                 {filtered.every((item) => checkedIds.includes(item.id)) && filtered.length > 0
@@ -1935,6 +1995,9 @@ export default function InboxPage() {
               </button>
               <button type="button" className="secondary-button compact" onClick={clearChecked}>
                 إلغاء التحديد
+              </button>
+              <button type="button" className="secondary-button compact" onClick={exitListSelectMode}>
+                إنهاء التحديد
               </button>
               <button
                 type="button"
