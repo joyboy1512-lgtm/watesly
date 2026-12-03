@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — Remove assignments workload table
+
+| Item | Value |
+|------|-------|
+| Commit | `29e4099` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.50` |
+| Live assets | `index-CE7sh2MM.js`, `index-BSDtOtV9.css` |
+
 ### Production snapshot (2026-12-03) — Shift-aware assignment
 
 | Item | Value |
