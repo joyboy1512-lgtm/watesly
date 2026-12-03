@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — One-step assignment activate
+
+| Item | Value |
+|------|-------|
+| Commit | `a992cb7` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.52` |
+| Live assets | `index-D6n522bc.js`, `index-dF_GKQ-M.css` |
+
 ### Production snapshot (2026-12-03) — Unify assignments teams/rules table
 
 | Item | Value |
