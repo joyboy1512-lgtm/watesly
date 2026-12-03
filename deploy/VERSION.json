@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "66d762f",
-    "git_commit_message": "Merge inbox chat-list calm colors",
+    "git_commit": "915798a",
+    "git_commit_message": "Merge inbox top/list visual split",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.57",
+    "frontend_version": "0.33.58",
     "live_assets": {
-      "js": "index-BizODvIA.js",
-      "css": "index-BNn9ukbw.css"
+      "js": "index-DXi8TLwA.js",
+      "css": "index-BohyGAaN.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.57",
+    "frontend": "0.33.58",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "66d762f",
-  "notes": "Inbox chat list calm colors: mint selection, white filters under green title strip"
+  "commit": "915798a",
+  "notes": "Inbox top/list visual split: white controls panel above gray conversation name list"
 }
