@@ -1402,7 +1402,7 @@ select, input, textarea {
 }
 
 .conversation-column-header {
-  height: 72px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1413,20 +1413,26 @@ select, input, textarea {
   box-shadow: 0 2px 10px rgba(7, 94, 84, 0.14);
 }
 
-.conversation-column-header h2 {
-  margin: 2px 0 0;
-  color: #fff;
+.conversation-column-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
-.conversation-column-top .eyebrow {
-  color: rgba(255, 255, 255, 0.9);
-  letter-spacing: 0.04em;
+.conversation-column-header h2 {
+  margin: 0;
+  color: #fff;
 }
 
 .conversation-column-top .count-badge {
   background: color-mix(in srgb, var(--primary-soft) 78%, #fff);
   color: var(--primary-darker);
   box-shadow: none;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
 }
 
 .conversation-column-top .secondary-button {
@@ -1441,13 +1447,13 @@ select, input, textarea {
 }
 
 .chat-header {
-  min-height: 88px;
+  min-height: 68px;
   height: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 10px 14px;
   border-bottom: none;
   background: linear-gradient(180deg, var(--primary-dark) 0%, var(--primary-darker) 100%);
   color: #fff;
@@ -1477,14 +1483,15 @@ select, input, textarea {
 }
 
 .conversation-search {
-  margin: 12px 14px 8px;
+  margin: 10px 14px 8px;
   display: flex;
-  gap: 9px;
+  gap: 8px;
   align-items: center;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 10px 14px;
+  padding: 6px 12px;
+  min-height: 36px;
   color: var(--muted);
   box-shadow: none;
 }
@@ -1629,12 +1636,31 @@ select, input, textarea {
   padding: 2px 8px;
   border-radius: 999px;
   background: #eef1f3;
-  color: #52636d;
+  color: #0b141a;
   font-size: 11px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.inbox-channel-pill-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.whatsapp-brand-mark {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+.chat-header-wa-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 .inbox-column-actions {
@@ -1807,8 +1833,11 @@ select, input, textarea {
   justify-content: space-between;
   gap: 12px;
 }
+.conversation-copy strong {
+  color: #0b141a;
+}
 .conversation-copy span {
-  color: var(--muted);
+  color: #0b141a;
   display: block;
   margin-top: 6px;
   white-space: nowrap;
@@ -3005,8 +3034,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .priority-badge { padding:7px 10px; border-radius:999px; font-size:12px; font-weight:800; background:var(--panel-soft); border:1px solid var(--line); }
 .priority-high,.priority-urgent { color:#b42318; background:#fff0ee; border-color:#ffd0cc; }
 .priority-low { color:#175cd3; background:#eff8ff; border-color:#b2ddff; }
-.conversation-preview { display:flex; align-items:center; gap:8px; min-width:0; }
-.conversation-preview span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+.conversation-preview { display:flex; align-items:center; gap:6px; min-width:0; }
+.conversation-preview span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; color:#0b141a; }
 .conversation-preview b { min-width:22px; height:22px; border-radius:999px; display:grid; place-items:center; color:white; background:var(--primary); font-size:11px; }
 .conversation-row.needs-reply {
   border-inline-start: 3px solid #f59e0b;
@@ -3304,7 +3333,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   padding: 0 2px;
   border-radius: 3px;
 }
-.conversation-title-line time { color:var(--muted); font-size:11px; }
+.conversation-title-line time { color:#0b141a; font-size:11px; font-weight:600; }
 .conversation-skeleton { display:flex; gap:12px; padding:14px 16px; }
 .conversation-skeleton>span { width:42px; height:42px; border-radius:50%; background:var(--line); }
 .conversation-skeleton div { flex:1; display:grid; gap:8px; align-content:center; }
