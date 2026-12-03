@@ -1695,6 +1695,54 @@ select, input, textarea {
   font-size: 12px;
 }
 
+.inbox-list-menu-wrap {
+  position: relative;
+}
+
+.inbox-list-menu-button {
+  min-width: 36px;
+  padding: 6px 10px;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.inbox-list-menu-button.is-active {
+  background: color-mix(in srgb, var(--primary-soft) 70%, #fff);
+  color: var(--primary-darker);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.inbox-list-menu {
+  min-width: 210px;
+  inset-inline-end: 0;
+}
+
+.inbox-list-menu button.is-active {
+  background: var(--primary-soft);
+  color: var(--primary-darker);
+  font-weight: 700;
+}
+
+.conversation-column:not(.list-select-mode) .conversation-row-check {
+  display: none;
+}
+
+.inbox-quick-chips {
+  margin-top: 2px;
+}
+
+.inbox-active-menu-filter .linkish-button {
+  border: 0;
+  background: transparent;
+  color: var(--primary-darker);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
 .inbox-new-conversation-panel {
   display: grid;
   gap: 10px;
