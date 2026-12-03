@@ -595,44 +595,44 @@ export default function AssignmentsPage() {
         <span className="assignments-setup-status">{setupReady ? "جاهز" : "يتطلب إعداد"}</span>
       </section>
 
-      <section className="assignments-forms-grid assignments-forms-grid-single">
-        <article className="card form-card admin-form-card assignments-form-card">
-          <div className="assignments-form-head">
-            <div>
-              <h2>إنشاء فريق وتفعيل التوزيع</h2>
-              <small>الأعضاء + الدوام + طريقة التوزيع في خطوة واحدة</small>
-            </div>
+      <section className="card form-card admin-form-card assignments-form-card assignments-create-card">
+        <div className="assignments-form-head">
+          <div>
+            <h2>إنشاء فريق وتفعيل التوزيع</h2>
+            <small>الأعضاء + الدوام + طريقة التوزيع في خطوة واحدة</small>
           </div>
-          <form className="assignments-setup-form" onSubmit={createTeam}>
-            <div className="assignments-field-grid">
-              <label className="assignments-field">
-                <span>الفرع</span>
-                <select
-                  value={organizationId}
-                  onChange={(e) => {
-                    setOrganizationId(e.target.value);
-                    setSelectedMembers([]);
-                    setMemberSearch("");
-                  }}
-                  required
-                >
-                  <option value="">اختر الفرع</option>
-                  {(organizations.data ?? []).map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="assignments-field">
-                <span>اسم الفريق</span>
-                <input
-                  value={teamName}
-                  onChange={(e) => setTeamName(e.target.value)}
-                  placeholder="مثال: فريق المبيعات"
-                  required
-                />
-              </label>
-            </div>
+        </div>
+        <form className="assignments-setup-form assignments-create-form" onSubmit={createTeam}>
+          <div className="assignments-field-grid">
+            <label className="assignments-field">
+              <span>الفرع</span>
+              <select
+                value={organizationId}
+                onChange={(e) => {
+                  setOrganizationId(e.target.value);
+                  setSelectedMembers([]);
+                  setMemberSearch("");
+                }}
+                required
+              >
+                <option value="">اختر الفرع</option>
+                {(organizations.data ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="assignments-field">
+              <span>اسم الفريق</span>
+              <input
+                value={teamName}
+                onChange={(e) => setTeamName(e.target.value)}
+                placeholder="مثال: فريق المبيعات"
+                required
+              />
+            </label>
+          </div>
 
+          <div className="assignments-create-split">
             <div className="assignments-members-box">
               <div className="assignments-members-toolbar">
                 <label className="assignments-field assignments-field-grow">
@@ -653,7 +653,7 @@ export default function AssignmentsPage() {
                   </button>
                 </div>
               </div>
-              <div className="assignments-member-picker">
+              <div className="assignments-member-picker assignments-member-picker-tall">
                 {!organizationId && <small className="hint-text">اختر الفرع أولاً لعرض الموظفين.</small>}
                 {organizationId && filteredBranchEmployees.length === 0 && (
                   <small className="hint-text">لا يوجد موظفون نشطون في هذا الفرع.</small>
@@ -679,14 +679,16 @@ export default function AssignmentsPage() {
             </div>
 
             <ShiftHoursEditor value={teamShiftHours} onChange={setTeamShiftHours} disabled={!organizationId} />
+          </div>
 
-            <StrategyPicker
-              name="create-strategy"
-              value={strategy}
-              onChange={setStrategy}
-              warnNoShift={!hasConfiguredShift(teamShiftHours)}
-            />
+          <StrategyPicker
+            name="create-strategy"
+            value={strategy}
+            onChange={setStrategy}
+            warnNoShift={!hasConfiguredShift(teamShiftHours)}
+          />
 
+          <div className="assignments-create-actions">
             <button
               className="assignments-primary-btn assignments-form-submit"
               type="submit"
@@ -694,8 +696,8 @@ export default function AssignmentsPage() {
             >
               {creatingTeam ? "جاري الحفظ…" : "حفظ وتفعيل التوزيع"}
             </button>
-          </form>
-        </article>
+          </div>
+        </form>
       </section>
 
       <section className="card admin-table-card assignments-table-card">
@@ -823,7 +825,7 @@ export default function AssignmentsPage() {
             </header>
 
             <div className="assignments-modal-sections">
-              <section className="assignments-modal-section">
+              <section className="assignments-modal-section assignments-create-split">
                 <div className="assignments-members-box">
                   <div className="assignments-members-toolbar">
                     <label className="assignments-field assignments-field-grow">
@@ -853,7 +855,7 @@ export default function AssignmentsPage() {
                       </button>
                     </div>
                   </div>
-                  <div className="assignments-member-picker">
+                  <div className="assignments-member-picker assignments-member-picker-tall">
                     {editBranchEmployees.length === 0 && (
                       <small className="hint-text">لا يوجد موظفون مطابقون للبحث في هذا الفرع.</small>
                     )}
@@ -876,9 +878,7 @@ export default function AssignmentsPage() {
                     ))}
                   </div>
                 </div>
-              </section>
 
-              <section className="assignments-modal-section">
                 <ShiftHoursEditor value={editShiftHours} onChange={setEditShiftHours} />
               </section>
 
