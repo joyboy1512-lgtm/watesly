@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — Inbox header dropdown menu
+
+| Item | Value |
+|------|-------|
+| Commit | `44d61b9` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.61` |
+| Live assets | `index-DGRfqsdL.js`, `index-Ch4TJqoM.css` |
+
 ### Production snapshot (2026-12-03) — Inbox WhatsApp layout polish
 
 | Item | Value |
