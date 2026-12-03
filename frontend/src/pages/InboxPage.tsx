@@ -1998,12 +1998,9 @@ export default function InboxPage() {
                       <strong>{item.contact_name || item.contact_address}</strong>
                       <time>{item.last_message_at ? formatAppTime(item.last_message_at) : ""}</time>
                     </div>
-                    {!channelFilter && channelLabelById.get(item.channel_id) && (
-                      <small className="inbox-channel-badge">{channelLabelById.get(item.channel_id)}</small>
-                    )}
                     <div className="conversation-preview">
                       {(item.channel_type ?? channelOptions.find((row) => row.id === item.channel_id)?.type ?? "whatsapp") === "whatsapp" && (
-                        <WhatsAppBrandMark size={14} />
+                        <WhatsAppBrandMark size={18} />
                       )}
                       <span>{item.last_message_text || "رسالة غير نصية"}</span>
                       {item.needs_reply && item.waiting_minutes != null && (
@@ -2057,12 +2054,11 @@ export default function InboxPage() {
           <div className="chat-user">
             <button className="mobile-back-button" onClick={clearConversationSelection} aria-label="العودة للقائمة">‹</button>
             <div className="avatar avatar-online">{(selectedConversation?.contact_name || selectedConversation?.contact_address || "?").slice(0, 2).toUpperCase()}</div>
-            <div>
+            <div className="chat-user-meta">
               <h2>{selectedConversation?.contact_name || selectedConversation?.contact_address || t("inbox.selectConversation")}</h2>
-              <span>
-                {selectedConversation?.channel_id && channelLabelById.get(selectedConversation.channel_id)
-                  ? `${channelLabelById.get(selectedConversation.channel_id)} · `
-                  : ""}
+              <span className="chat-user-subline">
+                {selectedConversation?.contact_address || ""}
+                {selectedConversation?.contact_address && (statusLabels[selectedConversation?.status ?? ""] || selectedConversation?.service_window_open || isArchived || selectedIsSnoozed) ? " · " : ""}
                 {statusLabels[selectedConversation?.status ?? ""] ?? ""}
                 {isArchived ? " · مؤرشفة" : ""}
                 {selectedIsSnoozed
@@ -2072,7 +2068,7 @@ export default function InboxPage() {
                   ? ` · نافذة نشطة (${formatWindowExpiry(selectedConversation.service_window_expires_at)})`
                   : selectedConversation ? " · يتطلب قالب" : ""}
               </span>
-              {selectedConversation && channelOptions.length > 0 && (
+              {selectedConversation && channelOptions.length > 1 && (
                 <div className="inbox-channel-switcher" aria-label="تبديل القناة">
                   {channelOptions.map((item) => {
                     const isActive = item.id === selectedConversation.channel_id;
@@ -2097,15 +2093,9 @@ export default function InboxPage() {
                         }}
                         title={item.messagingReady ? (item.phone ?? item.name) : "قريباً — أنشئ القناة من صفحة القنوات"}
                       >
-                        {switchingChannelId === item.id ? (
-                          "…"
-                        ) : (
-                          <span className="inbox-channel-pill-label">
-                            {item.type === "whatsapp" ? <WhatsAppBrandMark size={14} /> : (CHANNEL_TYPE_SHORT[item.type] ?? item.type)}
-                            {!isActive && !hasThread && item.messagingReady ? " +" : ""}
-                            {!item.messagingReady ? " · قريباً" : ""}
-                          </span>
-                        )}
+                        {switchingChannelId === item.id
+                          ? "…"
+                          : `${item.phone || item.name || CHANNEL_TYPE_SHORT[item.type] || item.type}${!isActive && !hasThread && item.messagingReady ? " +" : ""}${!item.messagingReady ? " · قريباً" : ""}`}
                       </button>
                     );
                   })}
@@ -2116,8 +2106,8 @@ export default function InboxPage() {
           <div className="chat-header-actions" ref={headerMenusRef}>
             {selectedConversation &&
               (channelOptions.find((item) => item.id === selectedConversation.channel_id)?.type ?? "whatsapp") === "whatsapp" && (
-                <span className="chat-header-wa-mark" title="WhatsApp">
-                  <WhatsAppBrandMark size={22} />
+                <span className="chat-header-wa-mark secondary-action" title="WhatsApp" aria-label="WhatsApp">
+                  <WhatsAppBrandMark size={20} />
                 </span>
               )}
             <div className="snooze-menu-wrap">
