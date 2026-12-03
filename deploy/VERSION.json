@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "6b74f26",
-    "git_commit_message": "Merge assignments create full-width layout",
+    "git_commit": "27bb8e5",
+    "git_commit_message": "Merge assignments prestige UI",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.53",
+    "frontend_version": "0.33.54",
     "live_assets": {
-      "js": "index-BVx9DhDC.js",
-      "css": "index-B0tMxs4H.css"
+      "js": "index-Csi2l4PQ.js",
+      "css": "index-BjMfC9ol.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.53",
+    "frontend": "0.33.54",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "6b74f26",
-  "notes": "Full-width assignment create: members and shift side by side"
+  "commit": "27bb8e5",
+  "notes": "Prestige assignments UI polish; logic unchanged"
 }
