@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "72fa3fb",
-    "git_commit_message": "Merge inbox chat polish",
+    "git_commit": "85d4fe2",
+    "git_commit_message": "Merge inbox WhatsApp layout polish",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.59",
+    "frontend_version": "0.33.60",
     "live_assets": {
-      "js": "index-B8Pa-a8l.js",
-      "css": "index-B4TOqBF4.css"
+      "js": "index-BKIF2bng.js",
+      "css": "index-CJXt4PaT.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.59",
+    "frontend": "0.33.60",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "72fa3fb",
-  "notes": "Inbox polish: count beside title, WhatsApp marks, denser search/header, darker list text"
+  "commit": "85d4fe2",
+  "notes": "Inbox WA layout: tool-sized header mark, aligned name/phone, larger list preview mark"
 }
