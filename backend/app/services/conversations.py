@@ -138,6 +138,7 @@ async def list_conversations(
     inbox_scope: str | None = None,
     custom_inbox_id: UUID | None = None,
     needs_reply: bool | None = None,
+    open_only: bool = False,
 ) -> list[tuple[Conversation, Contact, Message | None, int]]:
     latest_message_id = (
         select(Message.id)
@@ -219,6 +220,10 @@ async def list_conversations(
     if scope != "blocked":
         # Keep spam out of normal inbox scopes; use blocked tab to review them.
         query = query.where(Conversation.status != ConversationStatus.SPAM)
+    if open_only:
+        query = query.where(
+            Conversation.status.in_([ConversationStatus.OPEN, ConversationStatus.PENDING])
+        )
     if custom_inbox_id is not None:
         from app.models.channel import Channel
         from app.models.conversation_tag import ConversationTag

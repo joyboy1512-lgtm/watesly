@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +28,7 @@ from app.services.assignments import (
     update_assignment_rule,
     update_team,
     update_team_members,
+    waiting_assignment_summary,
 )
 
 
@@ -206,6 +207,20 @@ async def remove_rule(
         await delete_assignment_rule(db, account_id=context.account_id, rule_id=rule_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Rule not found") from exc
+
+
+@router.get("/waiting-summary")
+async def get_waiting_assignment_summary(
+    organization_id: UUID | None = Query(None),
+    context: AuthContext = Depends(require_permissions(Permission.CONVERSATIONS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    return await waiting_assignment_summary(
+        db,
+        account_id=context.account_id,
+        membership=context.membership,
+        organization_id=organization_id,
+    )
 
 
 @router.post("/simulate")

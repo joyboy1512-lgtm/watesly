@@ -1,4 +1,5 @@
-import { FormEvent, Fragment, useMemo, useState } from "react";
+import { FormEvent, Fragment, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import {
@@ -7,6 +8,7 @@ import {
   type AssignmentTeam,
   type ShiftDayKey,
   type ShiftHours,
+  buildWaitingAssignmentInboxHref,
   channelsForBranch,
   DEFAULT_SHIFT_HOURS,
   employeesForBranch,
@@ -16,8 +18,11 @@ import {
   SHIFT_DAY_KEYS,
   SHIFT_DAY_LABELS,
   STRATEGY_HINTS,
-  teamsForBranch
+  teamsForBranch,
+  waitingAssignmentScopeLabel
 } from "../lib/assignmentHelpers";
+import { formatWaitingExactTime, formatWaitingMinutes } from "../lib/inboxHelpers";
+import { useSetWorkspaceOrganization, useWorkspaceOrganizationId } from "../hooks/useWorkspace";
 import { formatRoleLabel, type Employee } from "../lib/teamHelpers";
 import { toastStore } from "../stores/toast";
 
@@ -154,9 +159,11 @@ function StrategyPicker({
   );
 }
 
+
 export default function AssignmentsPage() {
   const client = useQueryClient();
-  const [branchFilter, setBranchFilter] = useState("");
+  const workspaceOrganizationId = useWorkspaceOrganizationId();
+  const setWorkspaceOrganizationId = useSetWorkspaceOrganization();
   const [organizationId, setOrganizationId] = useState("");
   const [teamName, setTeamName] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
@@ -164,6 +171,8 @@ export default function AssignmentsPage() {
   const [strategy, setStrategy] = useState<AssignmentStrategy>("shift_least_open");
   const [memberSearch, setMemberSearch] = useState("");
   const [creatingTeam, setCreatingTeam] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [editingTeam, setEditingTeam] = useState<AssignmentTeam | null>(null);
   const [editMembers, setEditMembers] = useState<string[]>([]);
   const [editMemberSearch, setEditMemberSearch] = useState("");
@@ -206,6 +215,22 @@ export default function AssignmentsPage() {
     queryKey: ["assignment-rules"],
     queryFn: async () => (await api.get<AssignmentRule[]>("/assignments/rules")).data
   });
+  const waitingSummary = useQuery({
+    queryKey: ["assignment-waiting-summary", workspaceOrganizationId],
+    queryFn: async () =>
+      (
+        await api.get<{
+          waiting_assignment_count: number;
+          oldest_waiting_minutes?: number | null;
+          oldest_waiting_at?: string | null;
+          oldest_waiting_reason?: string | null;
+          organization_id?: string | null;
+        }>("/assignments/waiting-summary", {
+          params: workspaceOrganizationId ? { organization_id: workspaceOrganizationId } : undefined
+        })
+      ).data,
+    refetchInterval: 60_000
+  });
   const supervisor = useQuery({
     queryKey: ["supervisor-summary"],
     queryFn: async () =>
@@ -220,13 +245,14 @@ export default function AssignmentsPage() {
     refetchInterval: 60_000
   });
 
+  useEffect(() => {
+    if (!workspaceOrganizationId) return;
+    setOrganizationId((current) => current || workspaceOrganizationId);
+  }, [workspaceOrganizationId]);
+
   const orgMap = useMemo(
     () => new Map((organizations.data ?? []).map((item) => [item.id, item.name])),
     [organizations.data]
-  );
-  const teamMap = useMemo(
-    () => new Map((teams.data ?? []).map((item) => [item.id, item.name])),
-    [teams.data]
   );
   const channelMap = useMemo(
     () => new Map((channels.data ?? []).map((item) => [item.id, item.name])),
@@ -237,15 +263,16 @@ export default function AssignmentsPage() {
     [employees.data]
   );
 
+  const branchScopeId = workspaceOrganizationId;
   const visibleTeams = useMemo(
-    () => teamsForBranch(teams.data ?? [], branchFilter),
-    [teams.data, branchFilter]
+    () => teamsForBranch(teams.data ?? [], branchScopeId),
+    [teams.data, branchScopeId]
   );
   const visibleRules = useMemo(() => {
     const rows = rules.data ?? [];
-    if (!branchFilter) return rows;
-    return rows.filter((item) => item.organization_id === branchFilter);
-  }, [rules.data, branchFilter]);
+    if (!branchScopeId) return rows;
+    return rows.filter((item) => item.organization_id === branchScopeId);
+  }, [rules.data, branchScopeId]);
 
   const branchEmployees = useMemo(
     () => employeesForBranch(employees.data ?? [], organizationId),
@@ -260,17 +287,25 @@ export default function AssignmentsPage() {
         formatRoleLabel(item.role).includes(query)
     );
   }, [branchEmployees, memberSearch]);
-  const setupReady = useMemo(() => {
-    const activeRules = (rules.data ?? []).filter((item) => item.is_active).length;
-    const teamCount = (teams.data ?? []).length;
-    return teamCount > 0 && activeRules > 0;
-  }, [rules.data, teams.data]);
+
+  const activeRulesCount = useMemo(
+    () => visibleRules.filter((item) => item.is_active).length,
+    [visibleRules]
+  );
+  const hasActiveRule = activeRulesCount > 0;
 
   const stats = useMemo(() => ({
     teams: visibleTeams.length,
-    rules: visibleRules.filter((item) => item.is_active).length,
+    rules: activeRulesCount,
     members: visibleTeams.reduce((sum, item) => sum + item.membership_ids.length, 0)
-  }), [visibleTeams, visibleRules]);
+  }), [visibleTeams, activeRulesCount]);
+
+  const waitingCount = waitingSummary.data?.waiting_assignment_count ?? 0;
+  const waitingScopeLabel = waitingAssignmentScopeLabel(
+    branchScopeId,
+    branchScopeId ? orgMap.get(branchScopeId) : null
+  );
+  const waitingInboxHref = buildWaitingAssignmentInboxHref(branchScopeId || null);
 
   function rulesForTeam(teamIdValue: string): AssignmentRule[] {
     return (rules.data ?? []).filter((item) => item.team_id === teamIdValue);
@@ -286,10 +321,7 @@ export default function AssignmentsPage() {
     );
   }
 
-  async function activateTeamRule(
-    team: AssignmentTeam,
-    nextStrategy: AssignmentStrategy
-  ) {
+  async function activateTeamRule(team: AssignmentTeam, nextStrategy: AssignmentStrategy) {
     const existing = primaryRuleForTeam(team.id);
     if (existing) {
       await api.patch(`/assignments/rules/${existing.id}`, {
@@ -328,9 +360,11 @@ export default function AssignmentsPage() {
       setTeamShiftHours(DEFAULT_SHIFT_HOURS);
       setStrategy("shift_least_open");
       setOrganizationId(response.data.organization_id);
-      setBranchFilter(response.data.organization_id);
+      setWorkspaceOrganizationId(response.data.organization_id);
+      setCreateOpen(false);
       await client.invalidateQueries({ queryKey: ["assignment-teams"] });
       await client.invalidateQueries({ queryKey: ["assignment-rules"] });
+      await client.invalidateQueries({ queryKey: ["assignment-waiting-summary"] });
       toastStore.getState().show("تم إنشاء الفريق وتفعيل التوزيع تلقائياً.", "success");
     } catch {
       toastStore.getState().show("تعذر إنشاء الفريق أو تفعيل التوزيع.", "error");
@@ -411,7 +445,7 @@ export default function AssignmentsPage() {
   }
 
   async function runSimulation() {
-    const orgId = branchFilter || organizationId;
+    const orgId = branchScopeId || organizationId;
     if (!orgId) {
       toastStore.getState().show("اختر الفرع أولاً لاختبار التوزيع.", "error");
       return;
@@ -457,183 +491,223 @@ export default function AssignmentsPage() {
     );
   }
 
-  return (
-    <main className="page assignments-page">
-      <header className="page-header assignments-hero">
-        <div className="assignments-hero-copy">
-          <span className="assignments-eyebrow">إدارة التشغيل</span>
-          <h1>الفرق والتوزيع</h1>
-          <p>أنشئ فرق التوزيع لكل فرع، وحدّد كيف تُوزَّع المحادثات الواردة تلقائياً على الموظفين.</p>
-        </div>
-      </header>
-
-      <section className="admin-stats-row admin-stats-row-brand assignments-stats">
-        <article className="admin-stat-card admin-stat-card-brand"><span>الفرع الحالي</span><strong>{branchFilter ? orgMap.get(branchFilter) ?? "—" : "لم يُختر"}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>بانتظار التعيين</span><strong>{supervisor.isLoading ? "…" : supervisor.data?.waiting_conversations ?? 0}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>فرق التوزيع</span><strong>{stats.teams}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>قواعد نشطة</span><strong>{stats.rules}</strong></article>
-      </section>
-
-      <section className="assignments-control-strip">
-        <div className="assignments-filter-bar">
-          <div>
-            <strong>الفرع</strong>
-            <small>تصفية الفرق والقواعد</small>
-          </div>
+  const createForm = (
+    <form className="assignments-setup-form assignments-create-form" onSubmit={createTeam}>
+      <div className="assignments-field-grid">
+        <label className="assignments-field">
+          <span>فرع الفريق</span>
           <select
-            value={branchFilter}
+            value={organizationId}
             onChange={(e) => {
-              const value = e.target.value;
-              setBranchFilter(value);
-              if (value) setOrganizationId(value);
+              setOrganizationId(e.target.value);
+              setSelectedMembers([]);
+              setMemberSearch("");
             }}
+            required
           >
-            <option value="">كل الأفرع</option>
+            <option value="">اختر فرع الفريق</option>
             {(organizations.data ?? []).map((item) => (
               <option key={item.id} value={item.id}>{item.name}</option>
             ))}
           </select>
-        </div>
-        <div className={`assignments-setup-banner ${setupReady ? "ready" : "pending"}`}>
-          <div>
-            <strong>{setupReady ? "التوزيع التلقائي يعمل" : "لتشغيل التوزيع"}</strong>
-            <small>
-              {setupReady
-                ? "يوجد فريق بطريقة توزيع مفعّلة — المحادثات الجديدة تُوزَّع تلقائياً."
-                : "أنشئ فريقاً واختر طريقة التوزيع ثم احفظ — التفعيل يتم مباشرة."}
-            </small>
+        </label>
+        <label className="assignments-field">
+          <span>اسم الفريق</span>
+          <input
+            value={teamName}
+            onChange={(e) => setTeamName(e.target.value)}
+            placeholder="مثال: فريق المبيعات"
+            required
+          />
+        </label>
+      </div>
+
+      <div className="assignments-create-split">
+        <div className="assignments-members-box">
+          <div className="assignments-members-toolbar">
+            <label className="assignments-field assignments-field-grow">
+              <span>أعضاء الفريق ({selectedMembers.length} محدد)</span>
+              <input
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+                placeholder="بحث بالاسم أو الدور…"
+                disabled={!organizationId}
+              />
+            </label>
+            <div className="assignments-members-actions">
+              <button type="button" className="secondary-button" onClick={selectAllMembers} disabled={!organizationId || filteredBranchEmployees.length === 0}>
+                تحديد الكل
+              </button>
+              <button type="button" className="secondary-button" onClick={clearMembers} disabled={selectedMembers.length === 0}>
+                إلغاء
+              </button>
+            </div>
           </div>
-          <span className="assignments-setup-status">{setupReady ? "جاهز" : "يتطلب إعداد"}</span>
+          <div className="assignments-member-picker assignments-member-picker-tall">
+            {!organizationId && <small className="hint-text">اختر فرع الفريق أولاً لعرض الموظفين.</small>}
+            {organizationId && filteredBranchEmployees.length === 0 && (
+              <small className="hint-text">لا يوجد موظفون نشطون في هذا الفرع.</small>
+            )}
+            {filteredBranchEmployees.map((item) => (
+              <label key={item.membership_id} className={`assignments-member-row${selectedMembers.includes(item.membership_id) ? " is-selected" : ""}`}>
+                <input
+                  type="checkbox"
+                  checked={selectedMembers.includes(item.membership_id)}
+                  onChange={(e) =>
+                    setSelectedMembers((current) =>
+                      e.target.checked
+                        ? [...current, item.membership_id]
+                        : current.filter((id) => id !== item.membership_id)
+                    )
+                  }
+                />
+                <span className="assignments-member-name">{item.full_name}</span>
+                <span className="assignments-member-role">{formatRoleLabel(item.role)}</span>
+              </label>
+            ))}
+          </div>
         </div>
+        <ShiftHoursEditor value={teamShiftHours} onChange={setTeamShiftHours} disabled={!organizationId} />
+      </div>
+
+      <StrategyPicker
+        name="create-strategy"
+        value={strategy}
+        onChange={setStrategy}
+        warnNoShift={!hasConfiguredShift(teamShiftHours)}
+      />
+
+      <div className="assignments-create-actions">
+        <button type="button" className="secondary-button" onClick={() => setCreateOpen(false)}>
+          إلغاء
+        </button>
+        <button
+          className="assignments-primary-btn assignments-form-submit"
+          type="submit"
+          disabled={creatingTeam || !organizationId || !teamName.trim() || selectedMembers.length === 0}
+        >
+          {creatingTeam ? "جاري الحفظ…" : "حفظ وتفعيل التوزيع"}
+        </button>
+      </div>
+    </form>
+  );
+
+  return (
+    <main className="page assignments-page">
+      <header className="page-header assignments-hero assignments-hero-compact">
+        <div className="assignments-hero-copy">
+          <h1>الفرق والتوزيع</h1>
+          <p>راجع المحادثات المنتظرة، ثم الفرق وقواعد التوزيع التلقائي.</p>
+        </div>
+        <div className="assignments-scope-chip" title="نفس محدد الفرع في الشريط العلوي">
+          <span>النطاق</span>
+          <strong>{branchScopeId ? (orgMap.get(branchScopeId) ?? "فرع محدد") : "كل الفروع"}</strong>
+        </div>
+      </header>
+
+      <section className="assignments-metrics" aria-label="مؤشرات التوزيع">
+        <article className="assignments-waiting-card">
+          <div className="assignments-waiting-copy">
+            <span className="assignments-waiting-kicker">{waitingScopeLabel}</span>
+            <strong className="assignments-waiting-count">
+              {waitingSummary.isLoading ? "…" : waitingCount.toLocaleString("ar")}
+            </strong>
+            {waitingCount > 0 && waitingSummary.data?.oldest_waiting_minutes != null && (
+              <p className="assignments-waiting-meta">
+                أقدم انتظار: {formatWaitingMinutes(waitingSummary.data.oldest_waiting_minutes)}
+                {waitingSummary.data.oldest_waiting_at
+                  ? ` · منذ ${formatWaitingExactTime(waitingSummary.data.oldest_waiting_at)}`
+                  : ""}
+              </p>
+            )}
+            {waitingCount > 0 && waitingSummary.data?.oldest_waiting_reason && (
+              <p className="assignments-waiting-meta">السبب: {waitingSummary.data.oldest_waiting_reason}</p>
+            )}
+            {waitingCount === 0 && !waitingSummary.isLoading && (
+              <p className="assignments-waiting-meta">لا توجد محادثات مفتوحة بانتظار التعيين في هذا النطاق.</p>
+            )}
+          </div>
+          <Link className="assignments-waiting-cta" to={waitingInboxHref}>
+            عرض المحادثات المنتظرة
+          </Link>
+        </article>
+
+        <article className="assignments-metric-card">
+          <span>فرق التوزيع</span>
+          <strong>{stats.teams}</strong>
+        </article>
+        <article className="assignments-metric-card">
+          <span>قواعد مفعّلة</span>
+          <strong>{stats.rules}</strong>
+        </article>
       </section>
 
-      {!branchFilter && (
-        <p className="hint-text assignments-hint">اختر الفرع أولاً لعرض الفرق والقواعد لهذا الفرع.</p>
-      )}
-      {branchFilter && visibleTeams.length === 0 && (
+      <section className={`assignments-setup-banner ${hasActiveRule ? "ready" : "pending"}`}>
+        <div>
+          <strong>{hasActiveRule ? "توجد قاعدة توزيع مفعّلة" : "لا توجد قاعدة توزيع مفعّلة"}</strong>
+          <small>
+            {hasActiveRule
+              ? `${activeRulesCount} قاعدة نشطة ضمن النطاق الحالي.`
+              : "أنشئ فريقاً واختر طريقة التوزيع ثم احفظ لتفعيل التوزيع التلقائي."}
+          </small>
+        </div>
+        <span className="assignments-setup-status">{hasActiveRule ? "مفعّل" : "غير مفعّل"}</span>
+      </section>
+
+      {branchScopeId && visibleTeams.length === 0 && (
         <div className="card assignments-empty-cta">
           <strong>لا توجد فرق في هذا الفرع</strong>
-          <p className="hint-text">الفرع محدد لكن بلا فرق بعد.</p>
-          <button type="button" className="whatsapp-button" onClick={() => setOrganizationId(branchFilter)}>
+          <p className="hint-text">الفرع محدد من الشريط العلوي، لكن بلا فرق بعد.</p>
+          <button
+            type="button"
+            className="whatsapp-button"
+            onClick={() => {
+              setOrganizationId(branchScopeId);
+              setCreateOpen(true);
+            }}
+          >
             إنشاء أول فريق
           </button>
         </div>
       )}
-
-      <section className="card form-card admin-form-card assignments-form-card assignments-create-card">
-        <div className="assignments-form-head">
-          <div>
-            <h2>إنشاء فريق وتفعيل التوزيع</h2>
-            <small>الأعضاء + الدوام + طريقة التوزيع في خطوة واحدة</small>
-          </div>
-        </div>
-        <form className="assignments-setup-form assignments-create-form" onSubmit={createTeam}>
-          <div className="assignments-field-grid">
-            <label className="assignments-field">
-              <span>الفرع</span>
-              <select
-                value={organizationId}
-                onChange={(e) => {
-                  setOrganizationId(e.target.value);
-                  setSelectedMembers([]);
-                  setMemberSearch("");
-                }}
-                required
-              >
-                <option value="">اختر الفرع</option>
-                {(organizations.data ?? []).map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="assignments-field">
-              <span>اسم الفريق</span>
-              <input
-                value={teamName}
-                onChange={(e) => setTeamName(e.target.value)}
-                placeholder="مثال: فريق المبيعات"
-                required
-              />
-            </label>
-          </div>
-
-          <div className="assignments-create-split">
-            <div className="assignments-members-box">
-              <div className="assignments-members-toolbar">
-                <label className="assignments-field assignments-field-grow">
-                  <span>أعضاء الفريق ({selectedMembers.length} محدد)</span>
-                  <input
-                    value={memberSearch}
-                    onChange={(e) => setMemberSearch(e.target.value)}
-                    placeholder="بحث بالاسم أو الدور…"
-                    disabled={!organizationId}
-                  />
-                </label>
-                <div className="assignments-members-actions">
-                  <button type="button" className="secondary-button" onClick={selectAllMembers} disabled={!organizationId || filteredBranchEmployees.length === 0}>
-                    تحديد الكل
-                  </button>
-                  <button type="button" className="secondary-button" onClick={clearMembers} disabled={selectedMembers.length === 0}>
-                    إلغاء
-                  </button>
-                </div>
-              </div>
-              <div className="assignments-member-picker assignments-member-picker-tall">
-                {!organizationId && <small className="hint-text">اختر الفرع أولاً لعرض الموظفين.</small>}
-                {organizationId && filteredBranchEmployees.length === 0 && (
-                  <small className="hint-text">لا يوجد موظفون نشطون في هذا الفرع.</small>
-                )}
-                {filteredBranchEmployees.map((item) => (
-                  <label key={item.membership_id} className={`assignments-member-row${selectedMembers.includes(item.membership_id) ? " is-selected" : ""}`}>
-                    <input
-                      type="checkbox"
-                      checked={selectedMembers.includes(item.membership_id)}
-                      onChange={(e) =>
-                        setSelectedMembers((current) =>
-                          e.target.checked
-                            ? [...current, item.membership_id]
-                            : current.filter((id) => id !== item.membership_id)
-                        )
-                      }
-                    />
-                    <span className="assignments-member-name">{item.full_name}</span>
-                    <span className="assignments-member-role">{formatRoleLabel(item.role)}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <ShiftHoursEditor value={teamShiftHours} onChange={setTeamShiftHours} disabled={!organizationId} />
-          </div>
-
-          <StrategyPicker
-            name="create-strategy"
-            value={strategy}
-            onChange={setStrategy}
-            warnNoShift={!hasConfiguredShift(teamShiftHours)}
-          />
-
-          <div className="assignments-create-actions">
-            <button
-              className="assignments-primary-btn assignments-form-submit"
-              type="submit"
-              disabled={creatingTeam || !organizationId || !teamName.trim() || selectedMembers.length === 0}
-            >
-              {creatingTeam ? "جاري الحفظ…" : "حفظ وتفعيل التوزيع"}
-            </button>
-          </div>
-        </form>
-      </section>
 
       <section className="card admin-table-card assignments-table-card">
         <div className="admin-table-header assignments-table-title">
           <div>
             <h2>فرق وقواعد التوزيع</h2>
             <small>
-              {visibleTeams.length} فريق · {visibleRules.filter((r) => r.is_active).length} قاعدة نشطة
+              {visibleTeams.length} فريق · {activeRulesCount} قاعدة مفعّلة
             </small>
           </div>
+          <div className="assignments-table-actions">
+            <button type="button" className="secondary-button" onClick={() => setToolsOpen((v) => !v)}>
+              {toolsOpen ? "إخفاء الاختبار" : "اختبر التوزيع"}
+            </button>
+            <button
+              type="button"
+              className="assignments-primary-btn"
+              onClick={() => {
+                if (branchScopeId) setOrganizationId(branchScopeId);
+                setCreateOpen(true);
+              }}
+            >
+              إنشاء فريق
+            </button>
+          </div>
         </div>
+
+        {createOpen && (
+          <div className="assignments-inline-create">
+            <div className="assignments-form-head">
+              <div>
+                <h2>إنشاء فريق وتفعيل التوزيع</h2>
+                <small>الأعضاء + الدوام + طريقة التوزيع</small>
+              </div>
+            </div>
+            {createForm}
+          </div>
+        )}
+
         <div className="admin-table-wrap">
           <table className="admin-erp-table assignments-erp-table">
             <thead>
@@ -648,7 +722,7 @@ export default function AssignmentsPage() {
             </thead>
             <tbody>
               {visibleTeams.length === 0 && (
-                <tr><td colSpan={6} className="admin-table-empty">لا توجد فرق. أنشئ فريقاً من النموذج أعلاه.</td></tr>
+                <tr><td colSpan={6} className="admin-table-empty">لا توجد فرق في النطاق الحالي.</td></tr>
               )}
               {visibleTeams.map((team) => {
                 const teamRules = rulesForTeam(team.id);
@@ -674,7 +748,7 @@ export default function AssignmentsPage() {
                         >
                           {teamRules.length === 0
                             ? "لا توجد قواعد"
-                            : `${activeCount} نشطة / ${teamRules.length}`}
+                            : `${activeCount} مفعّلة / ${teamRules.length}`}
                           <span aria-hidden>{expanded ? "▴" : "▾"}</span>
                         </button>
                       </td>
@@ -691,11 +765,7 @@ export default function AssignmentsPage() {
                           <div className="assignments-team-rules-panel">
                             <div className="assignments-team-rules-head">
                               <strong>توزيع فريق {team.name}</strong>
-                              <button
-                                type="button"
-                                className="secondary-button assignments-action-btn"
-                                onClick={() => openTeamEditor(team)}
-                              >
+                              <button type="button" className="secondary-button assignments-action-btn" onClick={() => openTeamEditor(team)}>
                                 تعديل الطريقة
                               </button>
                             </div>
@@ -712,7 +782,7 @@ export default function AssignmentsPage() {
                                         <span className="admin-chip admin-chip-whatsapp">{formatStrategy(item.strategy)}</span>
                                         <span className="assignments-priority-badge">أولوية {item.priority}</span>
                                         <span className={item.is_active ? "admin-status admin-status-active" : "admin-status admin-status-offline"}>
-                                          {item.is_active ? "نشطة" : "متوقفة"}
+                                          {item.is_active ? "مفعّلة" : "متوقفة"}
                                         </span>
                                       </div>
                                     </div>
@@ -738,87 +808,87 @@ export default function AssignmentsPage() {
         </div>
       </section>
 
-      <section className="assignments-tools">
-        <div className="assignments-tools-head">
-          <h2>أدوات التشغيل</h2>
-          <small>اختبار التوزيع ومتابعة الحمل التشغيلي</small>
-        </div>
-        <div className="assignments-tools-grid">
-          <section className="card assignments-simulate-card">
-            <h3 className="section-title-sm">اختبر التوزيع</h3>
-            <p className="hint-text">محاكاة فقط — لا تُعيَّن محادثة حقيقية.</p>
-            <div className="assignments-sim-grid">
-              <label className="field-label">
-                <span>القناة</span>
-                <select value={simChannelId} onChange={(e) => setSimChannelId(e.target.value)}>
-                  <option value="">أي قناة / عامة</option>
-                  {channelsForBranch(channels.data ?? [], branchFilter || organizationId).map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                <span>فريق (اختياري)</span>
-                <select value={simTeamId} onChange={(e) => setSimTeamId(e.target.value)}>
-                  <option value="">كل القواعد المطابقة</option>
-                  {visibleTeams.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                <span>نص الرسالة التجريبية</span>
-                <input value={simText} onChange={(e) => setSimText(e.target.value)} />
-              </label>
-              <button type="button" className="whatsapp-button" disabled={simulating} onClick={() => void runSimulation()}>
-                {simulating ? "جاري الاختبار…" : "اختبر التوزيع"}
-              </button>
-            </div>
-            {simResult && (
-              <div className="assignments-sim-result">
-                <p><strong>النتيجة:</strong> {simResult.outcome === "assigned" ? "تعيين متوقع" : "طابور انتظار"}</p>
-                <p>{simResult.reason}</p>
-                {simResult.expected_member_name && <p>الموظف المتوقع: <strong>{simResult.expected_member_name}</strong></p>}
-                <p className="hint-text">محادثات بانتظار التعيين الآن: {simResult.waiting_conversations ?? 0}</p>
-                <p className="hint-text">{simResult.tie_break_rule}</p>
-                <p className="hint-text">{simResult.absence_behavior}</p>
-                {(simResult.candidates ?? []).length > 0 && (
-                  <ul>
-                    {(simResult.candidates ?? []).map((item) => (
-                      <li key={item.membership_id}>
-                        {employeeMap.get(item.membership_id)?.full_name ?? item.membership_id.slice(0, 8)}
-                        {" — "}
-                        {item.reason}
-                        {item.open_conversations != null ? ` (حمل ${item.open_conversations})` : ""}
-                        {item.selected ? " ✓" : ""}
-                      </li>
+      {toolsOpen && (
+        <section className="assignments-tools">
+          <div className="assignments-tools-head">
+            <h2>اختبر التوزيع</h2>
+            <small>محاكاة فقط — لا تُعيَّن محادثة حقيقية</small>
+          </div>
+          <div className="assignments-tools-grid">
+            <section className="card assignments-simulate-card">
+              <div className="assignments-sim-grid">
+                <label className="field-label">
+                  <span>القناة</span>
+                  <select value={simChannelId} onChange={(e) => setSimChannelId(e.target.value)}>
+                    <option value="">أي قناة / عامة</option>
+                    {channelsForBranch(channels.data ?? [], branchScopeId || organizationId).map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
                     ))}
-                  </ul>
-                )}
+                  </select>
+                </label>
+                <label className="field-label">
+                  <span>فريق (اختياري)</span>
+                  <select value={simTeamId} onChange={(e) => setSimTeamId(e.target.value)}>
+                    <option value="">كل القواعد المطابقة</option>
+                    {visibleTeams.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-label">
+                  <span>نص الرسالة التجريبية</span>
+                  <input value={simText} onChange={(e) => setSimText(e.target.value)} />
+                </label>
+                <button type="button" className="whatsapp-button" disabled={simulating} onClick={() => void runSimulation()}>
+                  {simulating ? "جاري الاختبار…" : "اختبر التوزيع"}
+                </button>
               </div>
-            )}
-          </section>
+              {simResult && (
+                <div className="assignments-sim-result">
+                  <p><strong>النتيجة:</strong> {simResult.outcome === "assigned" ? "تعيين متوقع" : "طابور انتظار"}</p>
+                  <p>{simResult.reason}</p>
+                  {simResult.expected_member_name && <p>الموظف المتوقع: <strong>{simResult.expected_member_name}</strong></p>}
+                  <p className="hint-text">محادثات بانتظار التعيين الآن: {simResult.waiting_conversations ?? 0}</p>
+                  <p className="hint-text">{simResult.tie_break_rule}</p>
+                  <p className="hint-text">{simResult.absence_behavior}</p>
+                  {(simResult.candidates ?? []).length > 0 && (
+                    <ul>
+                      {(simResult.candidates ?? []).map((item) => (
+                        <li key={item.membership_id}>
+                          {employeeMap.get(item.membership_id)?.full_name ?? item.membership_id.slice(0, 8)}
+                          {" — "}
+                          {item.reason}
+                          {item.open_conversations != null ? ` (حمل ${item.open_conversations})` : ""}
+                          {item.selected ? " ✓" : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
 
-          <section className="supervisor-strip assignments-supervisor" aria-label="ملخص المشرف">
-            <div className="supervisor-strip-item">
-              <span>تنتظر رداً</span>
-              <strong>{supervisor.isLoading ? "…" : supervisor.data?.waiting_conversations ?? 0}</strong>
-            </div>
-            <div className="supervisor-strip-item">
-              <span>مؤجلة</span>
-              <strong>{supervisor.isLoading ? "…" : supervisor.data?.snoozed_conversations ?? 0}</strong>
-            </div>
-            <div className="supervisor-strip-item supervisor-strip-alert">
-              <span>تجاوز SLA</span>
-              <strong>{supervisor.isLoading ? "…" : supervisor.data?.sla_breached_conversations ?? 0}</strong>
-            </div>
-            <div className="supervisor-strip-item supervisor-strip-alert">
-              <span>+1 ساعة</span>
-              <strong>{supervisor.isLoading ? "…" : supervisor.data?.unresolved_over_1h ?? 0}</strong>
-            </div>
-          </section>
-        </div>
-      </section>
+            <section className="supervisor-strip assignments-supervisor" aria-label="ملخص المشرف">
+              <div className="supervisor-strip-item">
+                <span>تنتظر رداً</span>
+                <strong>{supervisor.isLoading ? "…" : supervisor.data?.waiting_conversations ?? 0}</strong>
+              </div>
+              <div className="supervisor-strip-item">
+                <span>مؤجلة</span>
+                <strong>{supervisor.isLoading ? "…" : supervisor.data?.snoozed_conversations ?? 0}</strong>
+              </div>
+              <div className="supervisor-strip-item supervisor-strip-alert">
+                <span>تجاوز SLA</span>
+                <strong>{supervisor.isLoading ? "…" : supervisor.data?.sla_breached_conversations ?? 0}</strong>
+              </div>
+              <div className="supervisor-strip-item supervisor-strip-alert">
+                <span>+1 ساعة</span>
+                <strong>{supervisor.isLoading ? "…" : supervisor.data?.unresolved_over_1h ?? 0}</strong>
+              </div>
+            </section>
+          </div>
+        </section>
+      )}
 
       {editingTeam && (
         <div className="modal-overlay" onClick={() => setEditingTeam(null)}>
@@ -885,7 +955,6 @@ export default function AssignmentsPage() {
                     ))}
                   </div>
                 </div>
-
                 <ShiftHoursEditor value={editShiftHours} onChange={setEditShiftHours} />
               </section>
 
@@ -911,7 +980,7 @@ export default function AssignmentsPage() {
                           <div className="admin-chip-row">
                             <span className="admin-chip">{item.channel_id ? (channelMap.get(item.channel_id) ?? "قناة") : "كل القنوات"}</span>
                             <span className={item.is_active ? "admin-status admin-status-active" : "admin-status admin-status-offline"}>
-                              {item.is_active ? "نشطة" : "متوقفة"}
+                              {item.is_active ? "مفعّلة" : "متوقفة"}
                             </span>
                           </div>
                         </div>
