@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, Fragment, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import {
@@ -130,7 +130,9 @@ export default function AssignmentsPage() {
   const [creatingRule, setCreatingRule] = useState(false);
   const [editingTeam, setEditingTeam] = useState<AssignmentTeam | null>(null);
   const [editMembers, setEditMembers] = useState<string[]>([]);
+  const [editMemberSearch, setEditMemberSearch] = useState("");
   const [editShiftHours, setEditShiftHours] = useState<ShiftHours>(DEFAULT_SHIFT_HOURS);
+  const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
   const [savingTeam, setSavingTeam] = useState(false);
   const [simChannelId, setSimChannelId] = useState("");
   const [simTeamId, setSimTeamId] = useState("");
@@ -320,15 +322,33 @@ export default function AssignmentsPage() {
     setSelectedMembers([]);
   }
 
+  function rulesForTeam(teamIdValue: string): AssignmentRule[] {
+    return (rules.data ?? []).filter((item) => item.team_id === teamIdValue);
+  }
+
   function openTeamEditor(team: AssignmentTeam) {
     setEditingTeam(team);
     setEditMembers([...team.membership_ids]);
+    setEditMemberSearch("");
     setEditShiftHours(
       hasConfiguredShift(team.shift_hours_json)
         ? normalizeShiftHours(team.shift_hours_json)
         : DEFAULT_SHIFT_HOURS
     );
+    setExpandedTeamId(team.id);
   }
+
+  const editBranchEmployees = useMemo(() => {
+    if (!editingTeam) return [];
+    const rows = employeesForBranch(employees.data ?? [], editingTeam.organization_id);
+    const query = editMemberSearch.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter(
+      (item) =>
+        item.full_name.toLowerCase().includes(query) ||
+        formatRoleLabel(item.role).includes(query)
+    );
+  }, [editingTeam, employees.data, editMemberSearch]);
 
   async function saveTeamMembers() {
     if (!editingTeam) return;
@@ -761,8 +781,10 @@ export default function AssignmentsPage() {
       <section className="card admin-table-card assignments-table-card">
         <div className="admin-table-header assignments-table-title">
           <div>
-            <h2>فرق التوزيع</h2>
-            <small>{visibleTeams.length} فريق</small>
+            <h2>فرق وقواعد التوزيع</h2>
+            <small>
+              {visibleTeams.length} فريق · {visibleRules.filter((r) => r.is_active).length} قاعدة نشطة
+            </small>
           </div>
         </div>
         <div className="admin-table-wrap">
@@ -773,82 +795,101 @@ export default function AssignmentsPage() {
                 <th>الفرع</th>
                 <th>الأعضاء</th>
                 <th>الدوام</th>
+                <th>القواعد</th>
                 <th>إجراءات</th>
               </tr>
             </thead>
             <tbody>
               {visibleTeams.length === 0 && (
-                <tr><td colSpan={5} className="admin-table-empty">لا توجد فرق. أنشئ فريقاً من النموذج أعلاه.</td></tr>
+                <tr><td colSpan={6} className="admin-table-empty">لا توجد فرق. أنشئ فريقاً من النموذج أعلاه.</td></tr>
               )}
-              {visibleTeams.map((team) => (
-                <tr key={team.id}>
-                  <td><strong>{team.name}</strong></td>
-                  <td>{orgMap.get(team.organization_id) ?? "—"}</td>
-                  <td>{renderMemberChips(team.membership_ids)}</td>
-                  <td>
-                    <span className={hasConfiguredShift(team.shift_hours_json) ? "admin-chip admin-chip-whatsapp" : "admin-chip admin-chip-muted"}>
-                      {hasConfiguredShift(team.shift_hours_json) ? "دوام محدد" : "بدون دوام"}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="admin-actions">
-                      <button type="button" className="secondary-button assignments-action-btn" onClick={() => openTeamEditor(team)}>تعديل</button>
-                      <button type="button" className="secondary-button assignments-action-btn assignments-action-danger" onClick={() => void deleteTeamItem(team)}>حذف</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="card admin-table-card assignments-table-card">
-        <div className="admin-table-header assignments-table-title">
-          <div>
-            <h2>قواعد التوزيع</h2>
-            <small>{visibleRules.filter((r) => r.is_active).length} نشطة من {visibleRules.length}</small>
-          </div>
-        </div>
-        <div className="admin-table-wrap">
-          <table className="admin-erp-table assignments-erp-table">
-            <thead>
-              <tr>
-                <th>الاسم</th>
-                <th>الفريق</th>
-                <th>القناة</th>
-                <th>الاستراتيجية</th>
-                <th>الأولوية</th>
-                <th>الحالة</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRules.length === 0 && (
-                <tr><td colSpan={7} className="admin-table-empty">لا توجد قواعد.</td></tr>
-              )}
-              {visibleRules.map((item) => (
-                <tr key={item.id}>
-                  <td><strong>{item.name}</strong></td>
-                  <td>{teamMap.get(item.team_id) ?? "—"}</td>
-                  <td>{item.channel_id ? (channelMap.get(item.channel_id) ?? item.channel_id.slice(0, 8)) : "كل القنوات"}</td>
-                  <td><span className="admin-chip admin-chip-whatsapp">{formatStrategy(item.strategy)}</span></td>
-                  <td><span className="assignments-priority-badge">{item.priority}</span></td>
-                  <td>
-                    <span className={item.is_active ? "admin-status admin-status-active" : "admin-status admin-status-offline"}>
-                      {item.is_active ? "نشطة" : "متوقفة"}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="admin-actions">
-                      <button type="button" className="secondary-button assignments-action-btn" onClick={() => void toggleRule(item)}>
-                        {item.is_active ? "إيقاف" : "تفعيل"}
-                      </button>
-                      <button type="button" className="secondary-button assignments-action-btn assignments-action-danger" onClick={() => void deleteRuleItem(item)}>حذف</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {visibleTeams.map((team) => {
+                const teamRules = rulesForTeam(team.id);
+                const activeCount = teamRules.filter((item) => item.is_active).length;
+                const expanded = expandedTeamId === team.id;
+                return (
+                  <Fragment key={team.id}>
+                    <tr className={expanded ? "assignments-team-row is-expanded" : "assignments-team-row"}>
+                      <td><strong>{team.name}</strong></td>
+                      <td>{orgMap.get(team.organization_id) ?? "—"}</td>
+                      <td>{renderMemberChips(team.membership_ids)}</td>
+                      <td>
+                        <span className={hasConfiguredShift(team.shift_hours_json) ? "admin-chip admin-chip-whatsapp" : "admin-chip admin-chip-muted"}>
+                          {hasConfiguredShift(team.shift_hours_json) ? "دوام محدد" : "بدون دوام"}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="assignments-rules-toggle"
+                          onClick={() => setExpandedTeamId(expanded ? null : team.id)}
+                          aria-expanded={expanded}
+                        >
+                          {teamRules.length === 0
+                            ? "لا توجد قواعد"
+                            : `${activeCount} نشطة / ${teamRules.length}`}
+                          <span aria-hidden>{expanded ? "▴" : "▾"}</span>
+                        </button>
+                      </td>
+                      <td>
+                        <div className="admin-actions">
+                          <button type="button" className="secondary-button assignments-action-btn" onClick={() => openTeamEditor(team)}>تعديل</button>
+                          <button type="button" className="secondary-button assignments-action-btn assignments-action-danger" onClick={() => void deleteTeamItem(team)}>حذف</button>
+                        </div>
+                      </td>
+                    </tr>
+                    {expanded && (
+                      <tr className="assignments-team-rules-row">
+                        <td colSpan={6}>
+                          <div className="assignments-team-rules-panel">
+                            <div className="assignments-team-rules-head">
+                              <strong>قواعد فريق {team.name}</strong>
+                              <button
+                                type="button"
+                                className="secondary-button assignments-action-btn"
+                                onClick={() => {
+                                  setTeamId(team.id);
+                                  setOrganizationId(team.organization_id);
+                                  window.scrollTo({ top: 0, behavior: "smooth" });
+                                }}
+                              >
+                                + إضافة قاعدة
+                              </button>
+                            </div>
+                            {teamRules.length === 0 ? (
+                              <p className="hint-text">لا توجد قواعد لهذا الفريق بعد. أضف قاعدة من الخطوة 2 أو الزر أعلاه.</p>
+                            ) : (
+                              <div className="assignments-team-rules-list">
+                                {teamRules.map((item) => (
+                                  <article key={item.id} className="assignments-team-rule-card">
+                                    <div className="assignments-team-rule-main">
+                                      <strong>{item.name}</strong>
+                                      <div className="admin-chip-row">
+                                        <span className="admin-chip">{item.channel_id ? (channelMap.get(item.channel_id) ?? "قناة") : "كل القنوات"}</span>
+                                        <span className="admin-chip admin-chip-whatsapp">{formatStrategy(item.strategy)}</span>
+                                        <span className="assignments-priority-badge">أولوية {item.priority}</span>
+                                        <span className={item.is_active ? "admin-status admin-status-active" : "admin-status admin-status-offline"}>
+                                          {item.is_active ? "نشطة" : "متوقفة"}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="admin-actions">
+                                      <button type="button" className="secondary-button assignments-action-btn" onClick={() => void toggleRule(item)}>
+                                        {item.is_active ? "إيقاف" : "تفعيل"}
+                                      </button>
+                                      <button type="button" className="secondary-button assignments-action-btn assignments-action-danger" onClick={() => void deleteRuleItem(item)}>حذف</button>
+                                    </div>
+                                  </article>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -856,7 +897,7 @@ export default function AssignmentsPage() {
 
       {editingTeam && (
         <div className="modal-overlay" onClick={() => setEditingTeam(null)}>
-          <div className="modal-card assignments-modal" onClick={(event) => event.stopPropagation()}>
+          <div className="modal-card assignments-modal assignments-modal-wide" onClick={(event) => event.stopPropagation()}>
             <header className="modal-header">
               <div>
                 <h2>تعديل فريق {editingTeam.name}</h2>
@@ -864,27 +905,113 @@ export default function AssignmentsPage() {
               </div>
               <button type="button" className="secondary-button" onClick={() => setEditingTeam(null)}>إغلاق</button>
             </header>
-            <div className="admin-permissions-list">
-              {employeesForBranch(employees.data ?? [], editingTeam.organization_id).map((item) => (
-                <label key={item.membership_id} className="admin-permission-item">
-                  <input
-                    type="checkbox"
-                    checked={editMembers.includes(item.membership_id)}
-                    onChange={(e) =>
-                      setEditMembers((current) =>
-                        e.target.checked
-                          ? [...current, item.membership_id]
-                          : current.filter((id) => id !== item.membership_id)
-                      )
-                    }
-                  />
-                  <span>{item.full_name}</span>
-                </label>
-              ))}
+
+            <div className="assignments-modal-sections">
+              <section className="assignments-modal-section">
+                <div className="assignments-members-box">
+                  <div className="assignments-members-toolbar">
+                    <label className="assignments-field assignments-field-grow">
+                      <span>أعضاء الفريق ({editMembers.length} محدد)</span>
+                      <input
+                        value={editMemberSearch}
+                        onChange={(e) => setEditMemberSearch(e.target.value)}
+                        placeholder="بحث بالاسم أو الدور…"
+                      />
+                    </label>
+                    <div className="assignments-members-actions">
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => setEditMembers(editBranchEmployees.map((item) => item.membership_id))}
+                        disabled={editBranchEmployees.length === 0}
+                      >
+                        تحديد الكل
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => setEditMembers([])}
+                        disabled={editMembers.length === 0}
+                      >
+                        إلغاء
+                      </button>
+                    </div>
+                  </div>
+                  <div className="assignments-member-picker">
+                    {editBranchEmployees.length === 0 && (
+                      <small className="hint-text">لا يوجد موظفون مطابقون للبحث في هذا الفرع.</small>
+                    )}
+                    {editBranchEmployees.map((item) => (
+                      <label key={item.membership_id} className={`assignments-member-row${editMembers.includes(item.membership_id) ? " is-selected" : ""}`}>
+                        <input
+                          type="checkbox"
+                          checked={editMembers.includes(item.membership_id)}
+                          onChange={(e) =>
+                            setEditMembers((current) =>
+                              e.target.checked
+                                ? [...current, item.membership_id]
+                                : current.filter((id) => id !== item.membership_id)
+                            )
+                          }
+                        />
+                        <span className="assignments-member-name">{item.full_name}</span>
+                        <span className="assignments-member-role">{formatRoleLabel(item.role)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              <section className="assignments-modal-section">
+                <ShiftHoursEditor value={editShiftHours} onChange={setEditShiftHours} />
+              </section>
+
+              <section className="assignments-modal-section">
+                <div className="assignments-team-rules-head">
+                  <strong>قواعد هذا الفريق</strong>
+                  <button
+                    type="button"
+                    className="secondary-button assignments-action-btn"
+                    onClick={() => {
+                      setTeamId(editingTeam.id);
+                      setOrganizationId(editingTeam.organization_id);
+                      setEditingTeam(null);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  >
+                    + إضافة قاعدة
+                  </button>
+                </div>
+                {rulesForTeam(editingTeam.id).length === 0 ? (
+                  <p className="hint-text">لا توجد قواعد بعد لهذا الفريق.</p>
+                ) : (
+                  <div className="assignments-team-rules-list">
+                    {rulesForTeam(editingTeam.id).map((item) => (
+                      <article key={item.id} className="assignments-team-rule-card">
+                        <div className="assignments-team-rule-main">
+                          <strong>{item.name}</strong>
+                          <div className="admin-chip-row">
+                            <span className="admin-chip">{item.channel_id ? (channelMap.get(item.channel_id) ?? "قناة") : "كل القنوات"}</span>
+                            <span className="admin-chip admin-chip-whatsapp">{formatStrategy(item.strategy)}</span>
+                            <span className="assignments-priority-badge">أولوية {item.priority}</span>
+                            <span className={item.is_active ? "admin-status admin-status-active" : "admin-status admin-status-offline"}>
+                              {item.is_active ? "نشطة" : "متوقفة"}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="admin-actions">
+                          <button type="button" className="secondary-button assignments-action-btn" onClick={() => void toggleRule(item)}>
+                            {item.is_active ? "إيقاف" : "تفعيل"}
+                          </button>
+                          <button type="button" className="secondary-button assignments-action-btn assignments-action-danger" onClick={() => void deleteRuleItem(item)}>حذف</button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
-            <div style={{ marginTop: 14 }}>
-              <ShiftHoursEditor value={editShiftHours} onChange={setEditShiftHours} />
-            </div>
+
             <div className="admin-actions" style={{ marginTop: 16 }}>
               <button type="button" className="assignments-primary-btn" disabled={savingTeam || editMembers.length === 0} onClick={() => void saveTeamMembers()}>
                 {savingTeam ? "جاري الحفظ…" : "حفظ الأعضاء والدوام"}
