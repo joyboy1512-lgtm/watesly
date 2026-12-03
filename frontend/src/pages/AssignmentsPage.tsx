@@ -460,112 +460,25 @@ export default function AssignmentsPage() {
   return (
     <main className="page assignments-page">
       <header className="page-header assignments-hero">
-        <div>
+        <div className="assignments-hero-copy">
           <span className="assignments-eyebrow">إدارة التشغيل</span>
           <h1>الفرق والتوزيع</h1>
           <p>أنشئ فرق التوزيع لكل فرع، وحدّد كيف تُوزَّع المحادثات الواردة تلقائياً على الموظفين.</p>
         </div>
       </header>
 
-      <section className="admin-stats-row admin-stats-row-brand">
+      <section className="admin-stats-row admin-stats-row-brand assignments-stats">
         <article className="admin-stat-card admin-stat-card-brand"><span>الفرع الحالي</span><strong>{branchFilter ? orgMap.get(branchFilter) ?? "—" : "لم يُختر"}</strong></article>
         <article className="admin-stat-card admin-stat-card-brand"><span>بانتظار التعيين</span><strong>{supervisor.isLoading ? "…" : supervisor.data?.waiting_conversations ?? 0}</strong></article>
         <article className="admin-stat-card admin-stat-card-brand"><span>فرق التوزيع</span><strong>{stats.teams}</strong></article>
         <article className="admin-stat-card admin-stat-card-brand"><span>قواعد نشطة</span><strong>{stats.rules}</strong></article>
       </section>
 
-      {!branchFilter && (
-        <p className="hint-text">اختر الفرع أولاً لعرض الفرق والقواعد لهذا الفرع.</p>
-      )}
-      {branchFilter && visibleTeams.length === 0 && (
-        <div className="card assignments-empty-cta">
-          <strong>لا توجد فرق في هذا الفرع</strong>
-          <p className="hint-text">هذا مختلف عن «لم يُختر الفرع» — الفرع محدد لكن بلا فرق بعد.</p>
-          <button type="button" className="whatsapp-button" onClick={() => setOrganizationId(branchFilter)}>
-            إنشاء أول فريق
-          </button>
-        </div>
-      )}
-
-      <section className="card assignments-simulate-card">
-        <h2 className="section-title-sm">اختبر التوزيع</h2>
-        <p className="hint-text">محاكاة فقط — لا تُعيَّن محادثة حقيقية. النتيجة تطابق منطق التوزيع الفعلي عند تطابق الظروف.</p>
-        <div className="assignments-sim-grid">
-          <label className="field-label">
-            <span>القناة</span>
-            <select value={simChannelId} onChange={(e) => setSimChannelId(e.target.value)}>
-              <option value="">أي قناة / عامة</option>
-              {channelsForBranch(channels.data ?? [], branchFilter || organizationId).map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field-label">
-            <span>فريق (اختياري)</span>
-            <select value={simTeamId} onChange={(e) => setSimTeamId(e.target.value)}>
-              <option value="">كل القواعد المطابقة</option>
-              {visibleTeams.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field-label">
-            <span>نص الرسالة التجريبية</span>
-            <input value={simText} onChange={(e) => setSimText(e.target.value)} />
-          </label>
-          <button type="button" className="whatsapp-button" disabled={simulating} onClick={() => void runSimulation()}>
-            {simulating ? "جاري الاختبار…" : "اختبر التوزيع"}
-          </button>
-        </div>
-        {simResult && (
-          <div className="assignments-sim-result">
-            <p><strong>النتيجة:</strong> {simResult.outcome === "assigned" ? "تعيين متوقع" : "طابور انتظار"}</p>
-            <p>{simResult.reason}</p>
-            {simResult.expected_member_name && <p>الموظف المتوقع: <strong>{simResult.expected_member_name}</strong></p>}
-            <p className="hint-text">محادثات بانتظار التعيين الآن: {simResult.waiting_conversations ?? 0}</p>
-            <p className="hint-text">{simResult.tie_break_rule}</p>
-            <p className="hint-text">{simResult.absence_behavior}</p>
-            {(simResult.candidates ?? []).length > 0 && (
-              <ul>
-                {(simResult.candidates ?? []).map((item) => (
-                  <li key={item.membership_id}>
-                    {employeeMap.get(item.membership_id)?.full_name ?? item.membership_id.slice(0, 8)}
-                    {" — "}
-                    {item.reason}
-                    {item.open_conversations != null ? ` (حمل ${item.open_conversations})` : ""}
-                    {item.selected ? " ✓" : ""}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="supervisor-strip" aria-label="ملخص المشرف">
-        <div className="supervisor-strip-item">
-          <span>تنتظر رداً</span>
-          <strong>{supervisor.isLoading ? "…" : supervisor.data?.waiting_conversations ?? 0}</strong>
-        </div>
-        <div className="supervisor-strip-item">
-          <span>مؤجلة</span>
-          <strong>{supervisor.isLoading ? "…" : supervisor.data?.snoozed_conversations ?? 0}</strong>
-        </div>
-        <div className="supervisor-strip-item supervisor-strip-alert">
-          <span>تجاوز SLA</span>
-          <strong>{supervisor.isLoading ? "…" : supervisor.data?.sla_breached_conversations ?? 0}</strong>
-        </div>
-        <div className="supervisor-strip-item supervisor-strip-alert">
-          <span>+1 ساعة</span>
-          <strong>{supervisor.isLoading ? "…" : supervisor.data?.unresolved_over_1h ?? 0}</strong>
-        </div>
-      </section>
-
-      <section className="card assignments-filter-card">
+      <section className="assignments-control-strip">
         <div className="assignments-filter-bar">
           <div>
-            <strong>تصفية حسب الفرع</strong>
-            <small>اعرض فرق وقواعد فرع محدد</small>
+            <strong>الفرع</strong>
+            <small>تصفية الفرق والقواعد</small>
           </div>
           <select
             value={branchFilter}
@@ -581,19 +494,31 @@ export default function AssignmentsPage() {
             ))}
           </select>
         </div>
+        <div className={`assignments-setup-banner ${setupReady ? "ready" : "pending"}`}>
+          <div>
+            <strong>{setupReady ? "التوزيع التلقائي يعمل" : "لتشغيل التوزيع"}</strong>
+            <small>
+              {setupReady
+                ? "يوجد فريق بطريقة توزيع مفعّلة — المحادثات الجديدة تُوزَّع تلقائياً."
+                : "أنشئ فريقاً واختر طريقة التوزيع ثم احفظ — التفعيل يتم مباشرة."}
+            </small>
+          </div>
+          <span className="assignments-setup-status">{setupReady ? "جاهز" : "يتطلب إعداد"}</span>
+        </div>
       </section>
 
-      <section className={`assignments-setup-banner ${setupReady ? "ready" : "pending"}`}>
-        <div>
-          <strong>{setupReady ? "التوزيع التلقائي يعمل" : "لتشغيل التوزيع"}</strong>
-          <small>
-            {setupReady
-              ? "يوجد فريق بطريقة توزيع مفعّلة — المحادثات الجديدة تُوزَّع تلقائياً."
-              : "أنشئ فريقاً واختر طريقة التوزيع ثم احفظ — التفعيل يتم مباشرة."}
-          </small>
+      {!branchFilter && (
+        <p className="hint-text assignments-hint">اختر الفرع أولاً لعرض الفرق والقواعد لهذا الفرع.</p>
+      )}
+      {branchFilter && visibleTeams.length === 0 && (
+        <div className="card assignments-empty-cta">
+          <strong>لا توجد فرق في هذا الفرع</strong>
+          <p className="hint-text">الفرع محدد لكن بلا فرق بعد.</p>
+          <button type="button" className="whatsapp-button" onClick={() => setOrganizationId(branchFilter)}>
+            إنشاء أول فريق
+          </button>
         </div>
-        <span className="assignments-setup-status">{setupReady ? "جاهز" : "يتطلب إعداد"}</span>
-      </section>
+      )}
 
       <section className="card form-card admin-form-card assignments-form-card assignments-create-card">
         <div className="assignments-form-head">
@@ -810,6 +735,88 @@ export default function AssignmentsPage() {
               })}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <section className="assignments-tools">
+        <div className="assignments-tools-head">
+          <h2>أدوات التشغيل</h2>
+          <small>اختبار التوزيع ومتابعة الحمل التشغيلي</small>
+        </div>
+        <div className="assignments-tools-grid">
+          <section className="card assignments-simulate-card">
+            <h3 className="section-title-sm">اختبر التوزيع</h3>
+            <p className="hint-text">محاكاة فقط — لا تُعيَّن محادثة حقيقية.</p>
+            <div className="assignments-sim-grid">
+              <label className="field-label">
+                <span>القناة</span>
+                <select value={simChannelId} onChange={(e) => setSimChannelId(e.target.value)}>
+                  <option value="">أي قناة / عامة</option>
+                  {channelsForBranch(channels.data ?? [], branchFilter || organizationId).map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                <span>فريق (اختياري)</span>
+                <select value={simTeamId} onChange={(e) => setSimTeamId(e.target.value)}>
+                  <option value="">كل القواعد المطابقة</option>
+                  {visibleTeams.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                <span>نص الرسالة التجريبية</span>
+                <input value={simText} onChange={(e) => setSimText(e.target.value)} />
+              </label>
+              <button type="button" className="whatsapp-button" disabled={simulating} onClick={() => void runSimulation()}>
+                {simulating ? "جاري الاختبار…" : "اختبر التوزيع"}
+              </button>
+            </div>
+            {simResult && (
+              <div className="assignments-sim-result">
+                <p><strong>النتيجة:</strong> {simResult.outcome === "assigned" ? "تعيين متوقع" : "طابور انتظار"}</p>
+                <p>{simResult.reason}</p>
+                {simResult.expected_member_name && <p>الموظف المتوقع: <strong>{simResult.expected_member_name}</strong></p>}
+                <p className="hint-text">محادثات بانتظار التعيين الآن: {simResult.waiting_conversations ?? 0}</p>
+                <p className="hint-text">{simResult.tie_break_rule}</p>
+                <p className="hint-text">{simResult.absence_behavior}</p>
+                {(simResult.candidates ?? []).length > 0 && (
+                  <ul>
+                    {(simResult.candidates ?? []).map((item) => (
+                      <li key={item.membership_id}>
+                        {employeeMap.get(item.membership_id)?.full_name ?? item.membership_id.slice(0, 8)}
+                        {" — "}
+                        {item.reason}
+                        {item.open_conversations != null ? ` (حمل ${item.open_conversations})` : ""}
+                        {item.selected ? " ✓" : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="supervisor-strip assignments-supervisor" aria-label="ملخص المشرف">
+            <div className="supervisor-strip-item">
+              <span>تنتظر رداً</span>
+              <strong>{supervisor.isLoading ? "…" : supervisor.data?.waiting_conversations ?? 0}</strong>
+            </div>
+            <div className="supervisor-strip-item">
+              <span>مؤجلة</span>
+              <strong>{supervisor.isLoading ? "…" : supervisor.data?.snoozed_conversations ?? 0}</strong>
+            </div>
+            <div className="supervisor-strip-item supervisor-strip-alert">
+              <span>تجاوز SLA</span>
+              <strong>{supervisor.isLoading ? "…" : supervisor.data?.sla_breached_conversations ?? 0}</strong>
+            </div>
+            <div className="supervisor-strip-item supervisor-strip-alert">
+              <span>+1 ساعة</span>
+              <strong>{supervisor.isLoading ? "…" : supervisor.data?.unresolved_over_1h ?? 0}</strong>
+            </div>
+          </section>
         </div>
       </section>
 
