@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "27bb8e5",
-    "git_commit_message": "Merge assignments prestige UI",
+    "git_commit": "7202e53",
+    "git_commit_message": "Merge assignments waiting drilldown",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.54",
+    "frontend_version": "0.33.55",
     "live_assets": {
-      "js": "index-Csi2l4PQ.js",
-      "css": "index-BjMfC9ol.css"
+      "js": "index-kCdjG0Bs.js",
+      "css": "index-DlvgImt1.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.54",
+    "frontend": "0.33.55",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "27bb8e5",
-  "notes": "Prestige assignments UI polish; logic unchanged"
+  "commit": "7202e53",
+  "notes": "Assignments waiting queue drilldown to inbox; unified branch scope"
 }
