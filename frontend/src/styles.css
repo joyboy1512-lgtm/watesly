@@ -5735,6 +5735,82 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   border-radius: 8px;
   border: 1px solid var(--line);
 }
+.assignments-rules-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--line));
+  background: color-mix(in srgb, var(--primary-soft) 55%, #fff);
+  color: var(--primary-darker);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.assignments-team-row.is-expanded td {
+  background: color-mix(in srgb, var(--primary-soft) 28%, #fff);
+}
+.assignments-team-rules-row td {
+  background: #f7fbf9;
+  padding: 0 !important;
+}
+.assignments-team-rules-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+.assignments-team-rules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.assignments-team-rules-head strong {
+  font-size: 13px;
+  color: var(--primary-darker);
+}
+.assignments-team-rules-list {
+  display: grid;
+  gap: 8px;
+}
+.assignments-team-rule-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.assignments-team-rule-main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.assignments-team-rule-main strong {
+  font-size: 13px;
+}
+.assignments-modal-wide {
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+}
+.assignments-modal-sections {
+  display: grid;
+  gap: 16px;
+}
+.assignments-modal-section {
+  display: grid;
+  gap: 10px;
+}
+.assignments-member-row.is-selected {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+  background: color-mix(in srgb, var(--primary-soft) 55%, #fff);
+}
 
 .assignments-form-warning {
   margin: 0;
