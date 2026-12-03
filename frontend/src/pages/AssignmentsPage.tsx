@@ -113,6 +113,47 @@ function ShiftHoursEditor({
   );
 }
 
+function StrategyPicker({
+  value,
+  onChange,
+  name,
+  warnNoShift = false
+}: {
+  value: AssignmentStrategy;
+  onChange: (next: AssignmentStrategy) => void;
+  name: string;
+  warnNoShift?: boolean;
+}) {
+  return (
+    <div className="assignments-strategy-block">
+      <div className="assignments-shift-head">
+        <strong>طريقة التوزيع</strong>
+        <small>يُفعَّل تلقائياً مع حفظ الفريق</small>
+      </div>
+      <div className="assignments-strategy-grid">
+        {(["shift_least_open", "least_open", "round_robin"] as AssignmentStrategy[]).map((item) => (
+          <label key={item} className={`assignments-strategy-card ${value === item ? "active" : ""}`}>
+            <input
+              type="radio"
+              name={name}
+              value={item}
+              checked={value === item}
+              onChange={() => onChange(item)}
+            />
+            <strong>{formatStrategy(item)}</strong>
+            <small>{STRATEGY_HINTS[item]}</small>
+          </label>
+        ))}
+      </div>
+      {warnNoShift && value === "shift_least_open" && (
+        <p className="assignments-form-warning">
+          لم يُضبط دوام لهذا الفريق — بدون دوام سيُعامل الجميع كمتاحين.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function AssignmentsPage() {
   const client = useQueryClient();
   const [branchFilter, setBranchFilter] = useState("");
@@ -120,18 +161,14 @@ export default function AssignmentsPage() {
   const [teamName, setTeamName] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [teamShiftHours, setTeamShiftHours] = useState<ShiftHours>(DEFAULT_SHIFT_HOURS);
-  const [teamId, setTeamId] = useState("");
-  const [channelId, setChannelId] = useState("");
   const [strategy, setStrategy] = useState<AssignmentStrategy>("shift_least_open");
-  const [rulePriority, setRulePriority] = useState(100);
-  const [ruleName, setRuleName] = useState("");
   const [memberSearch, setMemberSearch] = useState("");
   const [creatingTeam, setCreatingTeam] = useState(false);
-  const [creatingRule, setCreatingRule] = useState(false);
   const [editingTeam, setEditingTeam] = useState<AssignmentTeam | null>(null);
   const [editMembers, setEditMembers] = useState<string[]>([]);
   const [editMemberSearch, setEditMemberSearch] = useState("");
   const [editShiftHours, setEditShiftHours] = useState<ShiftHours>(DEFAULT_SHIFT_HOURS);
+  const [editStrategy, setEditStrategy] = useState<AssignmentStrategy>("shift_least_open");
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
   const [savingTeam, setSavingTeam] = useState(false);
   const [simChannelId, setSimChannelId] = useState("");
@@ -223,36 +260,54 @@ export default function AssignmentsPage() {
         formatRoleLabel(item.role).includes(query)
     );
   }, [branchEmployees, memberSearch]);
-  const ruleTeams = useMemo(() => {
-    const all = teams.data ?? [];
-    if (branchFilter) return teamsForBranch(all, branchFilter);
-    return all;
-  }, [teams.data, branchFilter]);
-  const selectedTeam = useMemo(
-    () => (teams.data ?? []).find((item) => item.id === teamId) ?? null,
-    [teams.data, teamId]
-  );
-  const ruleTeamOrgId = selectedTeam?.organization_id ?? "";
   const setupReady = useMemo(() => {
     const activeRules = (rules.data ?? []).filter((item) => item.is_active).length;
     const teamCount = (teams.data ?? []).length;
     return teamCount > 0 && activeRules > 0;
   }, [rules.data, teams.data]);
-  const duplicateRule = useMemo(() => {
-    if (!teamId) return false;
-    return (rules.data ?? []).some(
-      (item) =>
-        item.is_active &&
-        item.team_id === teamId &&
-        (item.channel_id ?? "") === (channelId || "")
-    );
-  }, [rules.data, teamId, channelId]);
 
   const stats = useMemo(() => ({
     teams: visibleTeams.length,
     rules: visibleRules.filter((item) => item.is_active).length,
     members: visibleTeams.reduce((sum, item) => sum + item.membership_ids.length, 0)
   }), [visibleTeams, visibleRules]);
+
+  function rulesForTeam(teamIdValue: string): AssignmentRule[] {
+    return (rules.data ?? []).filter((item) => item.team_id === teamIdValue);
+  }
+
+  function primaryRuleForTeam(teamIdValue: string): AssignmentRule | null {
+    const teamRules = rulesForTeam(teamIdValue);
+    return (
+      teamRules.find((item) => item.is_active && !item.channel_id) ??
+      teamRules.find((item) => item.is_active) ??
+      teamRules[0] ??
+      null
+    );
+  }
+
+  async function activateTeamRule(
+    team: AssignmentTeam,
+    nextStrategy: AssignmentStrategy
+  ) {
+    const existing = primaryRuleForTeam(team.id);
+    if (existing) {
+      await api.patch(`/assignments/rules/${existing.id}`, {
+        strategy: nextStrategy,
+        is_active: true
+      });
+      return;
+    }
+    await api.post("/assignments/rules", {
+      organization_id: team.organization_id,
+      channel_id: null,
+      team_id: team.id,
+      name: `توزيع ${team.name}`,
+      strategy: nextStrategy,
+      priority: 100,
+      is_active: true
+    });
+  }
 
   async function createTeam(event: FormEvent) {
     event.preventDefault();
@@ -266,51 +321,21 @@ export default function AssignmentsPage() {
         membership_ids: selectedMembers,
         shift_hours_json: teamShiftHours
       });
+      await activateTeamRule(response.data, strategy);
       setTeamName("");
       setSelectedMembers([]);
       setMemberSearch("");
       setTeamShiftHours(DEFAULT_SHIFT_HOURS);
-      setTeamId(response.data.id);
+      setStrategy("shift_least_open");
       setOrganizationId(response.data.organization_id);
+      setBranchFilter(response.data.organization_id);
       await client.invalidateQueries({ queryKey: ["assignment-teams"] });
-      toastStore.getState().show("تم إنشاء الفريق مع الدوام. أكمل الخطوة 2 لتفعيل التوزيع.", "success");
+      await client.invalidateQueries({ queryKey: ["assignment-rules"] });
+      toastStore.getState().show("تم إنشاء الفريق وتفعيل التوزيع تلقائياً.", "success");
     } catch {
-      toastStore.getState().show("تعذر إنشاء الفريق. تأكد أن الأعضاء من نفس الفرع.", "error");
+      toastStore.getState().show("تعذر إنشاء الفريق أو تفعيل التوزيع.", "error");
     } finally {
       setCreatingTeam(false);
-    }
-  }
-
-  async function createRule(event: FormEvent) {
-    event.preventDefault();
-    const team = selectedTeam;
-    if (!team || team.membership_ids.length === 0) {
-      toastStore.getState().show("اختر فريقاً يحتوي على موظف واحد على الأقل.", "error");
-      return;
-    }
-    if (duplicateRule) {
-      toastStore.getState().show("توجد قاعدة نشطة مماثلة لهذا الفريق والقناة.", "error");
-      return;
-    }
-    setCreatingRule(true);
-    try {
-      await api.post("/assignments/rules", {
-        organization_id: team.organization_id,
-        channel_id: channelId || null,
-        team_id: teamId,
-        name: ruleName.trim() || `توزيع ${team.name}`,
-        strategy,
-        priority: rulePriority,
-        is_active: true
-      });
-      setRuleName("");
-      setChannelId("");
-      await client.invalidateQueries({ queryKey: ["assignment-rules"] });
-      toastStore.getState().show("تم تفعيل قاعدة التوزيع — المحادثات الجديدة ستُوزَّع تلقائياً.", "success");
-    } catch {
-      toastStore.getState().show("تعذر حفظ القاعدة.", "error");
-    } finally {
-      setCreatingRule(false);
     }
   }
 
@@ -322,11 +347,8 @@ export default function AssignmentsPage() {
     setSelectedMembers([]);
   }
 
-  function rulesForTeam(teamIdValue: string): AssignmentRule[] {
-    return (rules.data ?? []).filter((item) => item.team_id === teamIdValue);
-  }
-
   function openTeamEditor(team: AssignmentTeam) {
+    const primary = primaryRuleForTeam(team.id);
     setEditingTeam(team);
     setEditMembers([...team.membership_ids]);
     setEditMemberSearch("");
@@ -335,6 +357,7 @@ export default function AssignmentsPage() {
         ? normalizeShiftHours(team.shift_hours_json)
         : DEFAULT_SHIFT_HOURS
     );
+    setEditStrategy((primary?.strategy as AssignmentStrategy) || "shift_least_open");
     setExpandedTeamId(team.id);
   }
 
@@ -354,13 +377,15 @@ export default function AssignmentsPage() {
     if (!editingTeam) return;
     setSavingTeam(true);
     try {
-      await api.patch(`/assignments/teams/${editingTeam.id}`, {
+      const response = await api.patch<AssignmentTeam>(`/assignments/teams/${editingTeam.id}`, {
         membership_ids: editMembers,
         shift_hours_json: editShiftHours
       });
+      await activateTeamRule(response.data, editStrategy);
       await client.invalidateQueries({ queryKey: ["assignment-teams"] });
+      await client.invalidateQueries({ queryKey: ["assignment-rules"] });
       setEditingTeam(null);
-      toastStore.getState().show("تم تحديث الفريق والدوام.", "success");
+      toastStore.getState().show("تم حفظ الفريق وتفعيل طريقة التوزيع.", "success");
     } catch {
       toastStore.getState().show("تعذر تحديث الفريق.", "error");
     } finally {
@@ -560,24 +585,23 @@ export default function AssignmentsPage() {
 
       <section className={`assignments-setup-banner ${setupReady ? "ready" : "pending"}`}>
         <div>
-          <strong>{setupReady ? "التوزيع التلقائي يعمل" : "لتشغيل التوزيع بانتظام"}</strong>
+          <strong>{setupReady ? "التوزيع التلقائي يعمل" : "لتشغيل التوزيع"}</strong>
           <small>
             {setupReady
-              ? "يوجد فريق وقاعدة نشطة — المحادثات الجديدة تُوزَّع تلقائياً."
-              : "① أنشئ فريقاً بموظفي الفرع → ② فعّل قاعدة توزيع نشطة."}
+              ? "يوجد فريق بطريقة توزيع مفعّلة — المحادثات الجديدة تُوزَّع تلقائياً."
+              : "أنشئ فريقاً واختر طريقة التوزيع ثم احفظ — التفعيل يتم مباشرة."}
           </small>
         </div>
         <span className="assignments-setup-status">{setupReady ? "جاهز" : "يتطلب إعداد"}</span>
       </section>
 
-      <section className="assignments-forms-grid">
+      <section className="assignments-forms-grid assignments-forms-grid-single">
         <article className="card form-card admin-form-card assignments-form-card">
           <div className="assignments-form-head">
             <div>
-              <h2>إنشاء فريق توزيع</h2>
-              <small>الخطوة 1 — تحديد من يستقبل المحادثات</small>
+              <h2>إنشاء فريق وتفعيل التوزيع</h2>
+              <small>الأعضاء + الدوام + طريقة التوزيع في خطوة واحدة</small>
             </div>
-            <span className="assignments-form-step">1</span>
           </div>
           <form className="assignments-setup-form" onSubmit={createTeam}>
             <div className="assignments-field-grid">
@@ -635,7 +659,7 @@ export default function AssignmentsPage() {
                   <small className="hint-text">لا يوجد موظفون نشطون في هذا الفرع.</small>
                 )}
                 {filteredBranchEmployees.map((item) => (
-                  <label key={item.membership_id} className="assignments-member-row">
+                  <label key={item.membership_id} className={`assignments-member-row${selectedMembers.includes(item.membership_id) ? " is-selected" : ""}`}>
                     <input
                       type="checkbox"
                       checked={selectedMembers.includes(item.membership_id)}
@@ -656,125 +680,21 @@ export default function AssignmentsPage() {
 
             <ShiftHoursEditor value={teamShiftHours} onChange={setTeamShiftHours} disabled={!organizationId} />
 
+            <StrategyPicker
+              name="create-strategy"
+              value={strategy}
+              onChange={setStrategy}
+              warnNoShift={!hasConfiguredShift(teamShiftHours)}
+            />
+
             <button
               className="assignments-primary-btn assignments-form-submit"
               type="submit"
               disabled={creatingTeam || !organizationId || !teamName.trim() || selectedMembers.length === 0}
             >
-              {creatingTeam ? "جاري الإنشاء…" : "إنشاء الفريق"}
+              {creatingTeam ? "جاري الحفظ…" : "حفظ وتفعيل التوزيع"}
             </button>
           </form>
-        </article>
-
-        <article className={`card form-card admin-form-card assignments-form-card ${ruleTeams.length === 0 ? "assignments-form-disabled" : ""}`}>
-          <div className="assignments-form-head">
-            <div>
-              <h2>قاعدة توزيع تلقائي</h2>
-              <small>الخطوة 2 — تفعيل التوزيع على المحادثات الجديدة</small>
-            </div>
-            <span className="assignments-form-step">2</span>
-          </div>
-          {ruleTeams.length === 0 ? (
-            <p className="hint-text assignments-form-blocked">أنشئ فريقاً في الخطوة 1 أولاً.</p>
-          ) : (
-            <form className="assignments-setup-form" onSubmit={createRule}>
-              <div className="assignments-field-grid">
-                <label className="assignments-field">
-                  <span>فريق التوزيع</span>
-                  <select
-                    value={teamId}
-                    onChange={(e) => {
-                      setTeamId(e.target.value);
-                      setChannelId("");
-                    }}
-                    required
-                  >
-                    <option value="">اختر الفريق</option>
-                    {ruleTeams.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} · {orgMap.get(item.organization_id)} · {item.membership_ids.length} عضو
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="assignments-field">
-                  <span>قناة WhatsApp</span>
-                  <select value={channelId} onChange={(e) => setChannelId(e.target.value)} disabled={!teamId}>
-                    <option value="">كل قنوات الفرع</option>
-                    {channelsForBranch(channels.data ?? [], ruleTeamOrgId).map((item) => (
-                      <option key={item.id} value={item.id}>{item.name}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <label className="assignments-field">
-                <span>اسم القاعدة (اختياري)</span>
-                <input
-                  value={ruleName}
-                  onChange={(e) => setRuleName(e.target.value)}
-                  placeholder={selectedTeam ? `توزيع ${selectedTeam.name}` : "اسم القاعدة"}
-                  disabled={!teamId}
-                />
-              </label>
-
-              <div className="assignments-strategy-grid">
-                {(["shift_least_open", "least_open", "round_robin"] as AssignmentStrategy[]).map((item) => (
-                  <label key={item} className={`assignments-strategy-card ${strategy === item ? "active" : ""}`}>
-                    <input
-                      type="radio"
-                      name="strategy"
-                      value={item}
-                      checked={strategy === item}
-                      onChange={() => setStrategy(item)}
-                      disabled={!teamId}
-                    />
-                    <strong>{formatStrategy(item)}</strong>
-                    <small>{STRATEGY_HINTS[item]}</small>
-                  </label>
-                ))}
-              </div>
-              {strategy === "shift_least_open" && selectedTeam && !hasConfiguredShift(selectedTeam.shift_hours_json) && (
-                <p className="assignments-form-warning">
-                  هذا الفريق بلا دوام محفوظ — عدّل الفريق وأضف دواماً، وإلا سيُعامل الجميع كمتاحين.
-                </p>
-              )}
-
-              <label className="assignments-field assignments-field-inline">
-                <span>الأولوية</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  value={rulePriority}
-                  onChange={(e) => setRulePriority(Number(e.target.value))}
-                  disabled={!teamId}
-                />
-                <small className="hint-text">رقم أقل = يُطبَّق أولاً عند وجود أكثر من قاعدة</small>
-              </label>
-
-              {duplicateRule && (
-                <p className="assignments-form-warning">توجد قاعدة نشطة مماثلة — أوقفها أو غيّر القناة قبل الحفظ.</p>
-              )}
-              {selectedTeam && selectedTeam.membership_ids.length === 0 && (
-                <p className="assignments-form-warning">الفريق المختار بلا أعضاء — أضف موظفين من جدول الفرق.</p>
-              )}
-
-              <button
-                className="assignments-primary-btn assignments-form-submit"
-                type="submit"
-                disabled={
-                  creatingRule ||
-                  !teamId ||
-                  duplicateRule ||
-                  !selectedTeam ||
-                  selectedTeam.membership_ids.length === 0
-                }
-              >
-                {creatingRule ? "جاري التفعيل…" : "تفعيل قاعدة التوزيع"}
-              </button>
-            </form>
-          )}
         </article>
       </section>
 
@@ -843,21 +763,17 @@ export default function AssignmentsPage() {
                         <td colSpan={6}>
                           <div className="assignments-team-rules-panel">
                             <div className="assignments-team-rules-head">
-                              <strong>قواعد فريق {team.name}</strong>
+                              <strong>توزيع فريق {team.name}</strong>
                               <button
                                 type="button"
                                 className="secondary-button assignments-action-btn"
-                                onClick={() => {
-                                  setTeamId(team.id);
-                                  setOrganizationId(team.organization_id);
-                                  window.scrollTo({ top: 0, behavior: "smooth" });
-                                }}
+                                onClick={() => openTeamEditor(team)}
                               >
-                                + إضافة قاعدة
+                                تعديل الطريقة
                               </button>
                             </div>
                             {teamRules.length === 0 ? (
-                              <p className="hint-text">لا توجد قواعد لهذا الفريق بعد. أضف قاعدة من الخطوة 2 أو الزر أعلاه.</p>
+                              <p className="hint-text">لا يوجد توزيع مفعّل بعد. افتح التعديل واختر طريقة التوزيع ثم احفظ.</p>
                             ) : (
                               <div className="assignments-team-rules-list">
                                 {teamRules.map((item) => (
@@ -967,33 +883,26 @@ export default function AssignmentsPage() {
               </section>
 
               <section className="assignments-modal-section">
-                <div className="assignments-team-rules-head">
-                  <strong>قواعد هذا الفريق</strong>
-                  <button
-                    type="button"
-                    className="secondary-button assignments-action-btn"
-                    onClick={() => {
-                      setTeamId(editingTeam.id);
-                      setOrganizationId(editingTeam.organization_id);
-                      setEditingTeam(null);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                  >
-                    + إضافة قاعدة
-                  </button>
-                </div>
-                {rulesForTeam(editingTeam.id).length === 0 ? (
-                  <p className="hint-text">لا توجد قواعد بعد لهذا الفريق.</p>
-                ) : (
+                <StrategyPicker
+                  name="edit-strategy"
+                  value={editStrategy}
+                  onChange={setEditStrategy}
+                  warnNoShift={!hasConfiguredShift(editShiftHours)}
+                />
+              </section>
+
+              {rulesForTeam(editingTeam.id).length > 0 && (
+                <section className="assignments-modal-section">
+                  <div className="assignments-team-rules-head">
+                    <strong>حالة التوزيع الحالية</strong>
+                  </div>
                   <div className="assignments-team-rules-list">
                     {rulesForTeam(editingTeam.id).map((item) => (
                       <article key={item.id} className="assignments-team-rule-card">
                         <div className="assignments-team-rule-main">
-                          <strong>{item.name}</strong>
+                          <strong>{formatStrategy(item.strategy)}</strong>
                           <div className="admin-chip-row">
                             <span className="admin-chip">{item.channel_id ? (channelMap.get(item.channel_id) ?? "قناة") : "كل القنوات"}</span>
-                            <span className="admin-chip admin-chip-whatsapp">{formatStrategy(item.strategy)}</span>
-                            <span className="assignments-priority-badge">أولوية {item.priority}</span>
                             <span className={item.is_active ? "admin-status admin-status-active" : "admin-status admin-status-offline"}>
                               {item.is_active ? "نشطة" : "متوقفة"}
                             </span>
@@ -1008,13 +917,13 @@ export default function AssignmentsPage() {
                       </article>
                     ))}
                   </div>
-                )}
-              </section>
+                </section>
+              )}
             </div>
 
             <div className="admin-actions" style={{ marginTop: 16 }}>
               <button type="button" className="assignments-primary-btn" disabled={savingTeam || editMembers.length === 0} onClick={() => void saveTeamMembers()}>
-                {savingTeam ? "جاري الحفظ…" : "حفظ الأعضاء والدوام"}
+                {savingTeam ? "جاري الحفظ…" : "حفظ وتفعيل التوزيع"}
               </button>
             </div>
           </div>
