@@ -19,7 +19,7 @@ describe("waiting assignment inbox helpers", () => {
   });
 
   it("labels scope for all branches and a named branch", () => {
-    expect(waitingAssignmentScopeLabel("")).toBe("بانتظار التعيين في كل الفروع");
-    expect(waitingAssignmentScopeLabel("1", "حولي")).toBe("بانتظار التعيين في فرع حولي");
+    expect(waitingAssignmentScopeLabel("")).toBe("النطاق: كل الفروع");
+    expect(waitingAssignmentScopeLabel("1", "حولي")).toBe("النطاق: فرع حولي");
   });
 });

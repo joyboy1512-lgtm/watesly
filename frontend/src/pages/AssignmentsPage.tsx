@@ -23,7 +23,7 @@ import {
 } from "../lib/assignmentHelpers";
 import { formatWaitingExactTime, formatWaitingMinutes } from "../lib/inboxHelpers";
 import { useSetWorkspaceOrganization, useWorkspaceOrganizationId } from "../hooks/useWorkspace";
-import { formatRoleLabel, type Employee } from "../lib/teamHelpers";
+import { employeeInitials, formatRoleLabel, type Employee } from "../lib/teamHelpers";
 import { toastStore } from "../stores/toast";
 
 type Organization = { id: string; name: string };
@@ -173,6 +173,7 @@ export default function AssignmentsPage() {
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [menuTeamId, setMenuTeamId] = useState<string | null>(null);
   const [editingTeam, setEditingTeam] = useState<AssignmentTeam | null>(null);
   const [editMembers, setEditMembers] = useState<string[]>([]);
   const [editMemberSearch, setEditMemberSearch] = useState("");
@@ -249,6 +250,16 @@ export default function AssignmentsPage() {
     if (!workspaceOrganizationId) return;
     setOrganizationId((current) => current || workspaceOrganizationId);
   }, [workspaceOrganizationId]);
+
+  useEffect(() => {
+    if (!menuTeamId) return;
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(".assignments-row-menu")) setMenuTeamId(null);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [menuTeamId]);
 
   const orgMap = useMemo(
     () => new Map((organizations.data ?? []).map((item) => [item.id, item.name])),
@@ -473,23 +484,48 @@ export default function AssignmentsPage() {
     toastStore.getState().show("تم حذف القاعدة.", "success");
   }
 
-  function renderMemberChips(membershipIds: string[]) {
+  function renderMemberAvatars(membershipIds: string[]) {
     if (membershipIds.length === 0) {
-      return <span className="admin-chip admin-chip-muted">لا يوجد أعضاء</span>;
+      return <span className="admin-chip admin-chip-muted">لا أعضاء</span>;
     }
+    const visible = membershipIds.slice(0, 4);
+    const extra = membershipIds.length - visible.length;
     return (
-      <div className="admin-chip-row">
-        {membershipIds.map((id) => {
+      <div className="assignments-member-avatars" role="list">
+        {visible.map((id) => {
           const employee = employeeMap.get(id);
+          const name = employee?.full_name ?? id.slice(0, 8);
           return (
-            <span key={id} className="admin-chip">
-              {employee?.full_name ?? id.slice(0, 8)}
-            </span>
+            <button
+              key={id}
+              type="button"
+              className="assignments-member-avatar"
+              title={name}
+              aria-label={name}
+              role="listitem"
+            >
+              {employee ? employeeInitials(employee) : "؟"}
+            </button>
           );
         })}
+        {extra > 0 && <span className="assignments-member-avatar-more">+{extra}</span>}
       </div>
     );
   }
+
+  function rulesStatusBadge(teamIdValue: string) {
+    const teamRules = rulesForTeam(teamIdValue);
+    const activeCount = teamRules.filter((item) => item.is_active).length;
+    if (teamRules.length === 0) {
+      return <span className="assignments-status-pill is-idle">بدون قاعدة</span>;
+    }
+    if (activeCount > 0) {
+      return <span className="assignments-status-pill is-active">مفعّلة</span>;
+    }
+    return <span className="assignments-status-pill is-idle">متوقفة</span>;
+  }
+
+  const branchScopeName = branchScopeId ? (orgMap.get(branchScopeId) ?? "فرع محدد") : "كل الفروع";
 
   const createForm = (
     <form className="assignments-setup-form assignments-create-form" onSubmit={createTeam}>
@@ -597,21 +633,17 @@ export default function AssignmentsPage() {
       <header className="page-header assignments-hero assignments-hero-compact">
         <div className="assignments-hero-copy">
           <h1>الفرق والتوزيع</h1>
-          <p>راجع المحادثات المنتظرة، ثم الفرق وقواعد التوزيع التلقائي.</p>
-        </div>
-        <div className="assignments-scope-chip" title="نفس محدد الفرع في الشريط العلوي">
-          <span>النطاق</span>
-          <strong>{branchScopeId ? (orgMap.get(branchScopeId) ?? "فرع محدد") : "كل الفروع"}</strong>
         </div>
       </header>
 
       <section className="assignments-metrics" aria-label="مؤشرات التوزيع">
         <article className="assignments-waiting-card">
-          <div className="assignments-waiting-copy">
-            <span className="assignments-waiting-kicker">{waitingScopeLabel}</span>
+          <div className="assignments-waiting-main">
             <strong className="assignments-waiting-count">
               {waitingSummary.isLoading ? "…" : waitingCount.toLocaleString("ar")}
             </strong>
+            <span className="assignments-waiting-label">محادثات بانتظار التعيين</span>
+            <span className="assignments-waiting-scope">{waitingScopeLabel}</span>
             {waitingCount > 0 && waitingSummary.data?.oldest_waiting_minutes != null && (
               <p className="assignments-waiting-meta">
                 أقدم انتظار: {formatWaitingMinutes(waitingSummary.data.oldest_waiting_minutes)}
@@ -623,64 +655,55 @@ export default function AssignmentsPage() {
             {waitingCount > 0 && waitingSummary.data?.oldest_waiting_reason && (
               <p className="assignments-waiting-meta">السبب: {waitingSummary.data.oldest_waiting_reason}</p>
             )}
-            {waitingCount === 0 && !waitingSummary.isLoading && (
-              <p className="assignments-waiting-meta">لا توجد محادثات مفتوحة بانتظار التعيين في هذا النطاق.</p>
-            )}
           </div>
           <Link className="assignments-waiting-cta" to={waitingInboxHref}>
-            عرض المحادثات المنتظرة
+            عرض المحادثات
+            <span aria-hidden>←</span>
           </Link>
         </article>
 
         <article className="assignments-metric-card">
+          <span className="assignments-metric-icon" aria-hidden>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M16 11a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 16 11Z" />
+              <path d="M8.5 12.5A3 3 0 1 0 8.5 6.5a3 3 0 0 0 0 6Z" />
+              <path d="M3.5 19.5c.6-2.6 2.6-4 5-4s4.4 1.4 5 4" />
+              <path d="M12.8 15.5c1.1-1.5 2.7-2.3 4.7-2.3 2.5 0 4.5 1.4 5 4.3" />
+            </svg>
+          </span>
+          <strong>{stats.teams.toLocaleString("ar")}</strong>
           <span>فرق التوزيع</span>
-          <strong>{stats.teams}</strong>
         </article>
         <article className="assignments-metric-card">
+          <span className="assignments-metric-icon" aria-hidden>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M5 7.5h14" />
+              <path d="M5 12h14" />
+              <path d="M5 16.5h14" />
+              <rect x="4" y="5" width="16" height="14" rx="2.5" />
+            </svg>
+          </span>
+          <strong>{stats.rules.toLocaleString("ar")}</strong>
           <span>قواعد مفعّلة</span>
-          <strong>{stats.rules}</strong>
         </article>
       </section>
-
-      <section className={`assignments-setup-banner ${hasActiveRule ? "ready" : "pending"}`}>
-        <div>
-          <strong>{hasActiveRule ? "توجد قاعدة توزيع مفعّلة" : "لا توجد قاعدة توزيع مفعّلة"}</strong>
-          <small>
-            {hasActiveRule
-              ? `${activeRulesCount} قاعدة نشطة ضمن النطاق الحالي.`
-              : "أنشئ فريقاً واختر طريقة التوزيع ثم احفظ لتفعيل التوزيع التلقائي."}
-          </small>
-        </div>
-        <span className="assignments-setup-status">{hasActiveRule ? "مفعّل" : "غير مفعّل"}</span>
-      </section>
-
-      {branchScopeId && visibleTeams.length === 0 && (
-        <div className="card assignments-empty-cta">
-          <strong>لا توجد فرق في هذا الفرع</strong>
-          <p className="hint-text">الفرع محدد من الشريط العلوي، لكن بلا فرق بعد.</p>
-          <button
-            type="button"
-            className="whatsapp-button"
-            onClick={() => {
-              setOrganizationId(branchScopeId);
-              setCreateOpen(true);
-            }}
-          >
-            إنشاء أول فريق
-          </button>
-        </div>
-      )}
 
       <section className="card admin-table-card assignments-table-card">
         <div className="admin-table-header assignments-table-title">
           <div>
             <h2>فرق وقواعد التوزيع</h2>
             <small>
-              {visibleTeams.length} فريق · {activeRulesCount} قاعدة مفعّلة
+              {hasActiveRule ? "توجد قاعدة توزيع مفعّلة" : "لا توجد قاعدة توزيع مفعّلة"}
+              {" · "}
+              {branchScopeName}
             </small>
           </div>
           <div className="assignments-table-actions">
-            <button type="button" className="secondary-button" onClick={() => setToolsOpen((v) => !v)}>
+            <button
+              type="button"
+              className="assignments-outline-btn"
+              onClick={() => setToolsOpen((v) => !v)}
+            >
               {toolsOpen ? "إخفاء الاختبار" : "اختبر التوزيع"}
             </button>
             <button
@@ -689,9 +712,10 @@ export default function AssignmentsPage() {
               onClick={() => {
                 if (branchScopeId) setOrganizationId(branchScopeId);
                 setCreateOpen(true);
+                setMenuTeamId(null);
               }}
             >
-              إنشاء فريق
+              + إنشاء فريق
             </button>
           </div>
         </div>
@@ -708,63 +732,96 @@ export default function AssignmentsPage() {
           </div>
         )}
 
-        <div className="admin-table-wrap">
+        <div className="admin-table-wrap assignments-desktop-table">
           <table className="admin-erp-table assignments-erp-table">
             <thead>
               <tr>
                 <th>الفريق</th>
                 <th>الفرع</th>
                 <th>الأعضاء</th>
-                <th>الدوام</th>
-                <th>القواعد</th>
+                <th>حالة القواعد</th>
                 <th>إجراءات</th>
               </tr>
             </thead>
             <tbody>
               {visibleTeams.length === 0 && (
-                <tr><td colSpan={6} className="admin-table-empty">لا توجد فرق في النطاق الحالي.</td></tr>
+                <tr><td colSpan={5} className="admin-table-empty">لا توجد فرق في النطاق الحالي.</td></tr>
               )}
               {visibleTeams.map((team) => {
                 const teamRules = rulesForTeam(team.id);
-                const activeCount = teamRules.filter((item) => item.is_active).length;
                 const expanded = expandedTeamId === team.id;
+                const menuOpen = menuTeamId === team.id;
                 return (
                   <Fragment key={team.id}>
                     <tr className={expanded ? "assignments-team-row is-expanded" : "assignments-team-row"}>
-                      <td><strong>{team.name}</strong></td>
-                      <td>{orgMap.get(team.organization_id) ?? "—"}</td>
-                      <td>{renderMemberChips(team.membership_ids)}</td>
-                      <td>
-                        <span className={hasConfiguredShift(team.shift_hours_json) ? "admin-chip admin-chip-whatsapp" : "admin-chip admin-chip-muted"}>
-                          {hasConfiguredShift(team.shift_hours_json) ? "دوام محدد" : "بدون دوام"}
-                        </span>
-                      </td>
                       <td>
                         <button
                           type="button"
-                          className="assignments-rules-toggle"
+                          className="assignments-team-name"
                           onClick={() => setExpandedTeamId(expanded ? null : team.id)}
                           aria-expanded={expanded}
                         >
-                          {teamRules.length === 0
-                            ? "لا توجد قواعد"
-                            : `${activeCount} مفعّلة / ${teamRules.length}`}
-                          <span aria-hidden>{expanded ? "▴" : "▾"}</span>
+                          <span className="assignments-team-glyph" aria-hidden>
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8">
+                              <path d="M16 11a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 16 11Z" />
+                              <path d="M8.5 12.5A3 3 0 1 0 8.5 6.5a3 3 0 0 0 0 6Z" />
+                              <path d="M3.5 19.5c.6-2.6 2.6-4 5-4s4.4 1.4 5 4" />
+                              <path d="M12.8 15.5c1.1-1.5 2.7-2.3 4.7-2.3 2.5 0 4.5 1.4 5 4.3" />
+                            </svg>
+                          </span>
+                          <strong>{team.name}</strong>
+                        </button>
+                      </td>
+                      <td>{orgMap.get(team.organization_id) ?? "—"}</td>
+                      <td>{renderMemberAvatars(team.membership_ids)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="assignments-status-btn"
+                          onClick={() => setExpandedTeamId(expanded ? null : team.id)}
+                          aria-expanded={expanded}
+                        >
+                          {rulesStatusBadge(team.id)}
                         </button>
                       </td>
                       <td>
-                        <div className="admin-actions">
-                          <button type="button" className="secondary-button assignments-action-btn" onClick={() => openTeamEditor(team)}>تعديل</button>
-                          <button type="button" className="secondary-button assignments-action-btn assignments-action-danger" onClick={() => void deleteTeamItem(team)}>حذف</button>
+                        <div className={`assignments-row-menu${menuOpen ? " is-open" : ""}`}>
+                          <button
+                            type="button"
+                            className="assignments-menu-trigger"
+                            aria-label={`إجراءات ${team.name}`}
+                            aria-expanded={menuOpen}
+                            onClick={() => setMenuTeamId(menuOpen ? null : team.id)}
+                          >
+                            ⋯
+                          </button>
+                          {menuOpen && (
+                            <div className="assignments-menu-panel" role="menu">
+                              <button type="button" role="menuitem" onClick={() => { setExpandedTeamId(team.id); setMenuTeamId(null); }}>
+                                عرض القواعد والدوام
+                              </button>
+                              <button type="button" role="menuitem" onClick={() => { openTeamEditor(team); setMenuTeamId(null); }}>
+                                تعديل
+                              </button>
+                              <button type="button" role="menuitem" className="is-danger" onClick={() => { setMenuTeamId(null); void deleteTeamItem(team); }}>
+                                حذف
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </td>
                     </tr>
                     {expanded && (
                       <tr className="assignments-team-rules-row">
-                        <td colSpan={6}>
+                        <td colSpan={5}>
                           <div className="assignments-team-rules-panel">
                             <div className="assignments-team-rules-head">
-                              <strong>توزيع فريق {team.name}</strong>
+                              <strong>تفاصيل {team.name}</strong>
+                              <div className="admin-chip-row">
+                                <span className={hasConfiguredShift(team.shift_hours_json) ? "admin-chip admin-chip-whatsapp" : "admin-chip admin-chip-muted"}>
+                                  {hasConfiguredShift(team.shift_hours_json) ? "دوام محدد" : "بدون دوام"}
+                                </span>
+                              </div>
                               <button type="button" className="secondary-button assignments-action-btn" onClick={() => openTeamEditor(team)}>
                                 تعديل الطريقة
                               </button>
@@ -805,6 +862,64 @@ export default function AssignmentsPage() {
               })}
             </tbody>
           </table>
+        </div>
+
+        <div className="assignments-mobile-list">
+          {visibleTeams.length === 0 && (
+            <p className="hint-text assignments-mobile-empty">لا توجد فرق في النطاق الحالي.</p>
+          )}
+          {visibleTeams.map((team) => {
+            const teamRules = rulesForTeam(team.id);
+            const expanded = expandedTeamId === team.id;
+            return (
+              <article key={team.id} className={`assignments-mobile-card${expanded ? " is-expanded" : ""}`}>
+                <div className="assignments-mobile-card-top">
+                  <button type="button" className="assignments-team-name" onClick={() => setExpandedTeamId(expanded ? null : team.id)}>
+                    <strong>{team.name}</strong>
+                  </button>
+                  {rulesStatusBadge(team.id)}
+                </div>
+                <div className="assignments-mobile-card-meta">
+                  <span>{orgMap.get(team.organization_id) ?? "—"}</span>
+                  {renderMemberAvatars(team.membership_ids)}
+                </div>
+                <div className="assignments-mobile-card-actions">
+                  <button type="button" className="secondary-button" onClick={() => setExpandedTeamId(expanded ? null : team.id)}>
+                    {expanded ? "إخفاء التفاصيل" : "القواعد والدوام"}
+                  </button>
+                  <button type="button" className="secondary-button" onClick={() => openTeamEditor(team)}>تعديل</button>
+                </div>
+                {expanded && (
+                  <div className="assignments-team-rules-panel">
+                    <div className="admin-chip-row">
+                      <span className={hasConfiguredShift(team.shift_hours_json) ? "admin-chip admin-chip-whatsapp" : "admin-chip admin-chip-muted"}>
+                        {hasConfiguredShift(team.shift_hours_json) ? "دوام محدد" : "بدون دوام"}
+                      </span>
+                    </div>
+                    {teamRules.length === 0 ? (
+                      <p className="hint-text">لا يوجد توزيع مفعّل بعد.</p>
+                    ) : (
+                      <div className="assignments-team-rules-list">
+                        {teamRules.map((item) => (
+                          <article key={item.id} className="assignments-team-rule-card">
+                            <div className="assignments-team-rule-main">
+                              <strong>{item.name}</strong>
+                              <div className="admin-chip-row">
+                                <span className="admin-chip">{formatStrategy(item.strategy)}</span>
+                                <span className={item.is_active ? "admin-status admin-status-active" : "admin-status admin-status-offline"}>
+                                  {item.is_active ? "مفعّلة" : "متوقفة"}
+                                </span>
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       </section>
 

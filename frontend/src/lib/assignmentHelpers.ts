@@ -131,10 +131,10 @@ export function waitingAssignmentScopeLabel(
   organizationName?: string | null
 ): string {
   if (organizationId && organizationName) {
-    return `بانتظار التعيين في فرع ${organizationName}`;
+    return `النطاق: فرع ${organizationName}`;
   }
   if (organizationId) {
-    return "بانتظار التعيين في الفرع المحدد";
+    return "النطاق: الفرع المحدد";
   }
-  return "بانتظار التعيين في كل الفروع";
+  return "النطاق: كل الفروع";
 }
