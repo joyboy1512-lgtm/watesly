@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-03) — Assignments create full-width layout
+
+| Item | Value |
+|------|-------|
+| Commit | `6b74f26` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.53` |
+| Live assets | `index-BVx9DhDC.js`, `index-B0tMxs4H.css` |
+
 ### Production snapshot (2026-12-03) — One-step assignment activate
 
 | Item | Value |
