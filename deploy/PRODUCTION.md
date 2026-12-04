@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-04) — Inbox الكل one-click + المعيّنة لي
+
+| Item | Value |
+|------|-------|
+| Commit | `c0f5444` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.63` |
+| Live assets | `index-52A85LLY.js`, `index-atyImym2.css` |
+
 ### Production snapshot (2026-12-03) — Inbox list avatar green
 
 | Item | Value |

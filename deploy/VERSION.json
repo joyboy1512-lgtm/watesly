@@ -1,6 +1,6 @@
 {
   "product": "Watesly",
-  "updated_at": "2026-12-03",
+  "updated_at": "2026-12-04",
   "production": {
     "domain": "watesly.com",
     "api": "https://api.watesly.com",
@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "7dde796",
-    "git_commit_message": "Merge inbox list avatar green into production-unified",
+    "git_commit": "c0f5444",
+    "git_commit_message": "Merge inbox الكل filter one-click fix into production-unified",
     "alembic_head": "0080_team_shift_hours",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.62",
+    "frontend_version": "0.33.63",
     "live_assets": {
-      "js": "index-BL-muBKa.js",
+      "js": "index-52A85LLY.js",
       "css": "index-atyImym2.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.62",
+    "frontend": "0.33.63",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "7dde796",
-  "notes": "Inbox list avatars match chat header green gradient + white initials"
+  "commit": "c0f5444",
+  "notes": "Inbox الكل one-click from waiting; mine chip labeled المعيّنة لي"
 }
