@@ -8,8 +8,8 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "59cfe61",
-    "git_commit_message": "Merge contacts table controls into production-unified",
+    "git_commit": "d65c1e9",
+    "git_commit_message": "Record production 0.33.66 contacts table controls",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
     "frontend_version": "0.33.66",
@@ -28,6 +28,6 @@
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "59cfe61",
+  "commit": "d65c1e9",
   "notes": "Contacts table: centered headers, selectable page size, show/hide columns"
 }

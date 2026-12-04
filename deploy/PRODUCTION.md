@@ -20,7 +20,7 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 | Item | Value |
 |------|-------|
-| Commit | `59cfe61` |
+| Commit | `d65c1e9` |
 | Alembic | `0081_contact_avatar_url` |
 | Frontend | `0.33.66` |
 | Live assets | `index-DNLmW0bY.js`, `index-uWqGvey1.css` |
