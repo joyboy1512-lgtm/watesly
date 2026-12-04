@@ -41,6 +41,61 @@ type SegmentCount = { segment_id: string; count: number };
 type DuplicateGroup = { phone: string; contact_ids: string[]; count: number };
 type CustomField = { id: string; field_key: string; label: string; field_type: string };
 
+type ContactColumnKey =
+  | "whatsapp_status"
+  | "lifecycle"
+  | "gender"
+  | "phone"
+  | "region"
+  | "email"
+  | "organization"
+  | "channel"
+  | "tags"
+  | "interests"
+  | "last_campaign"
+  | "marketing"
+  | "created_at";
+
+const CONTACT_COLUMN_OPTIONS: Array<{ key: ContactColumnKey; label: string }> = [
+  { key: "whatsapp_status", label: "حالة واتساب" },
+  { key: "lifecycle", label: "المرحلة" },
+  { key: "gender", label: "الجنس" },
+  { key: "phone", label: "الهاتف" },
+  { key: "region", label: "المنطقة" },
+  { key: "email", label: "البريد" },
+  { key: "organization", label: "الفرع" },
+  { key: "channel", label: "القناة" },
+  { key: "tags", label: "التصنيفات" },
+  { key: "interests", label: "الاهتمامات" },
+  { key: "last_campaign", label: "آخر حملة" },
+  { key: "marketing", label: "التسويق" },
+  { key: "created_at", label: "تاريخ الإضافة" }
+];
+
+const DEFAULT_VISIBLE_COLUMNS: ContactColumnKey[] = CONTACT_COLUMN_OPTIONS.map((item) => item.key);
+const PAGE_SIZE_OPTIONS = [25, 50, 80, 100, 200] as const;
+const PAGE_SIZE_STORAGE_KEY = "watesly.contacts.pageSize";
+const COLUMNS_STORAGE_KEY = "watesly.contacts.visibleColumns";
+
+function loadPageSize(): number {
+  const raw = Number(localStorage.getItem(PAGE_SIZE_STORAGE_KEY) || CONTACTS_PAGE_SIZE);
+  return PAGE_SIZE_OPTIONS.includes(raw as (typeof PAGE_SIZE_OPTIONS)[number]) ? raw : CONTACTS_PAGE_SIZE;
+}
+
+function loadVisibleColumns(): Set<ContactColumnKey> {
+  try {
+    const raw = localStorage.getItem(COLUMNS_STORAGE_KEY);
+    if (!raw) return new Set(DEFAULT_VISIBLE_COLUMNS);
+    const parsed = JSON.parse(raw) as string[];
+    const valid = parsed.filter((item): item is ContactColumnKey =>
+      CONTACT_COLUMN_OPTIONS.some((col) => col.key === item)
+    );
+    return new Set(valid.length ? valid : DEFAULT_VISIBLE_COLUMNS);
+  } catch {
+    return new Set(DEFAULT_VISIBLE_COLUMNS);
+  }
+}
+
 export default function ContactsPage() {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -74,6 +129,10 @@ export default function ContactsPage() {
     parseMultiParam(searchParams.get("last_campaign_ids"))
   );
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(loadPageSize);
+  const [visibleColumns, setVisibleColumns] = useState<Set<ContactColumnKey>>(loadVisibleColumns);
+  const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
+  const columnsMenuRef = useRef<HTMLDivElement>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkTagId, setBulkTagId] = useState("");
   const [bulkInterestId, setBulkInterestId] = useState("");
@@ -84,6 +143,25 @@ export default function ContactsPage() {
   const [segmentName, setSegmentName] = useState("");
   const [fieldKey, setFieldKey] = useState("");
   const [fieldLabel, setFieldLabel] = useState("");
+
+  useEffect(() => {
+    localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(pageSize));
+  }, [pageSize]);
+
+  useEffect(() => {
+    localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(Array.from(visibleColumns)));
+  }, [visibleColumns]);
+
+  useEffect(() => {
+    if (!columnsMenuOpen) return;
+    function onDocClick(event: MouseEvent) {
+      if (columnsMenuRef.current && !columnsMenuRef.current.contains(event.target as Node)) {
+        setColumnsMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [columnsMenuOpen]);
 
   useEffect(() => {
     const fromCreate = (location.state as { fromCreate?: boolean } | null)?.fromCreate;
@@ -297,11 +375,34 @@ export default function ContactsPage() {
 
   const rows = contacts.data ?? [];
   const total = rows.length;
-  const totalPages = Math.max(1, Math.ceil(total / CONTACTS_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, totalPages);
-  const pageStart = total === 0 ? 0 : (safePage - 1) * CONTACTS_PAGE_SIZE + 1;
-  const pageEnd = Math.min(safePage * CONTACTS_PAGE_SIZE, total);
-  const paginatedRows = rows.slice((safePage - 1) * CONTACTS_PAGE_SIZE, safePage * CONTACTS_PAGE_SIZE);
+  const pageStart = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const pageEnd = Math.min(safePage * pageSize, total);
+  const paginatedRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const visibleColumnCount = 3 + visibleColumns.size; // check + name + actions + toggles
+
+  function isColumnVisible(key: ContactColumnKey) {
+    return visibleColumns.has(key);
+  }
+
+  function toggleColumn(key: ContactColumnKey) {
+    setVisibleColumns((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        if (next.size <= 1) return current;
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function changePageSize(nextSize: number) {
+    setPageSize(nextSize);
+    setPage(1);
+  }
   const pageIds = paginatedRows.map((item) => item.id);
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
   const somePageSelected = pageIds.some((id) => selectedIds.has(id));
@@ -592,7 +693,21 @@ export default function ContactsPage() {
               />
             </div>
             <div className="contacts-erp-pagination">
-              <span>{total === 0 ? "0 / 0" : `${pageStart}-${pageEnd} / ${total}`}</span>
+              <label className="contacts-page-size">
+                <span>عرض</span>
+                <select
+                  value={pageSize}
+                  aria-label="عدد الصفوف في الصفحة"
+                  onChange={(e) => changePageSize(Number(e.target.value))}
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>{total === 0 ? "0 / 0" : `${pageStart}-${pageEnd} / ${total.toLocaleString("ar")}`}</span>
               <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} aria-label="السابق">
                 ‹
               </button>
@@ -631,7 +746,7 @@ export default function ContactsPage() {
           )}
 
           {!contacts.isLoading && !contacts.isError && (total > 0 || hasColumnFilters) && (
-            <table className="contacts-erp-table contacts-erp-table-filter-headers">
+            <table className="contacts-erp-table contacts-erp-table-filter-headers contacts-erp-table-centered">
               <thead>
                 <tr>
                   <th className="contacts-col-check">
@@ -646,125 +761,176 @@ export default function ContactsPage() {
                     />
                   </th>
                   <th>الاسم</th>
-                  <th className="contacts-th-filter">
-                    <SearchableMultiFilter
-                      variant="header"
-                      label="حالة واتساب"
-                      allLabel="كل الحالات"
-                      values={whatsappStatusFilters}
-                      options={Object.entries(WHATSAPP_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
-                      onChange={(values) => {
-                        setWhatsappStatusFilters(values);
-                        syncFilterParams({ whatsapp_statuses: values });
-                      }}
-                    />
+                  {isColumnVisible("whatsapp_status") && (
+                    <th className="contacts-th-filter">
+                      <SearchableMultiFilter
+                        variant="header"
+                        label="حالة واتساب"
+                        allLabel="كل الحالات"
+                        values={whatsappStatusFilters}
+                        options={Object.entries(WHATSAPP_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+                        onChange={(values) => {
+                          setWhatsappStatusFilters(values);
+                          syncFilterParams({ whatsapp_statuses: values });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {isColumnVisible("lifecycle") && (
+                    <th className="contacts-th-filter">
+                      <SearchableMultiFilter
+                        variant="header"
+                        label="المرحلة"
+                        allLabel="كل المراحل"
+                        values={lifecycleFilters}
+                        options={Object.entries(LIFECYCLE_LABELS).map(([value, label]) => ({ value, label }))}
+                        onChange={(values) => {
+                          setLifecycleFilters(values);
+                          syncFilterParams({ lifecycle_stages: values });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {isColumnVisible("gender") && <th>الجنس</th>}
+                  {isColumnVisible("phone") && <th>الهاتف</th>}
+                  {isColumnVisible("region") && (
+                    <th className="contacts-th-filter">
+                      <SearchableMultiFilter
+                        variant="header"
+                        label="المنطقة"
+                        allLabel="كل المناطق"
+                        values={regionFilters}
+                        options={(regions.data ?? []).map((item) => ({
+                          value: item.region,
+                          label: `${item.region} (${item.count.toLocaleString("ar")})`
+                        }))}
+                        onChange={(values) => {
+                          setRegionFilters(values);
+                          syncFilterParams({ regions: values });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {isColumnVisible("email") && <th>البريد</th>}
+                  {isColumnVisible("organization") && (
+                    <th className="contacts-th-filter">
+                      <SearchableMultiFilter
+                        variant="header"
+                        label="الفرع"
+                        allLabel="كل الأفرع"
+                        values={organizationFilters}
+                        options={(organizations.data ?? []).map((org) => ({ value: org.id, label: org.name }))}
+                        onChange={(values) => {
+                          setOrganizationFilters(values);
+                          syncFilterParams({ organization_ids: values });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {isColumnVisible("channel") && (
+                    <th className="contacts-th-filter">
+                      <SearchableMultiFilter
+                        variant="header"
+                        label="القناة"
+                        allLabel="كل القنوات"
+                        values={channelFilters}
+                        options={(channels.data ?? []).map((channel) => ({ value: channel.id, label: channel.name }))}
+                        onChange={(values) => {
+                          setChannelFilters(values);
+                          syncFilterParams({ channel_ids: values });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {isColumnVisible("tags") && (
+                    <th className="contacts-th-filter">
+                      <SearchableMultiFilter
+                        variant="header"
+                        label="التصنيفات"
+                        allLabel="كل التصنيفات"
+                        values={tagFilters}
+                        options={(tags.data ?? []).map((tag) => ({ value: tag.id, label: tag.name }))}
+                        onChange={(values) => {
+                          setTagFilters(values);
+                          syncFilterParams({ tag_ids: values });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {isColumnVisible("interests") && (
+                    <th className="contacts-th-filter">
+                      <SearchableMultiFilter
+                        variant="header"
+                        label="الاهتمامات"
+                        allLabel="كل الاهتمامات"
+                        values={interestFilters}
+                        options={(interests.data ?? []).map((interest) => ({ value: interest.id, label: interest.label }))}
+                        onChange={(values) => {
+                          setInterestFilters(values);
+                          syncFilterParams({ interest_ids: values });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {isColumnVisible("last_campaign") && (
+                    <th className="contacts-th-filter">
+                      <SearchableMultiFilter
+                        variant="header"
+                        label="آخر حملة"
+                        allLabel="كل الحملات"
+                        values={lastCampaignFilters}
+                        options={(campaignOptions.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
+                        onChange={(values) => {
+                          setLastCampaignFilters(values);
+                          syncFilterParams({ last_campaign_ids: values });
+                        }}
+                      />
+                    </th>
+                  )}
+                  {isColumnVisible("marketing") && <th>التسويق</th>}
+                  {isColumnVisible("created_at") && <th>تاريخ الإضافة</th>}
+                  <th className="contacts-col-actions">
+                    <div className="contacts-columns-menu" ref={columnsMenuRef}>
+                      <button
+                        type="button"
+                        className="contacts-columns-trigger"
+                        aria-expanded={columnsMenuOpen}
+                        aria-haspopup="menu"
+                        title="إظهار / إخفاء الأعمدة"
+                        onClick={() => setColumnsMenuOpen((value) => !value)}
+                      >
+                        ☰
+                      </button>
+                      {columnsMenuOpen && (
+                        <div className="contacts-columns-dropdown" role="menu" aria-label="أعمدة الجدول">
+                          <strong>الأعمدة الظاهرة</strong>
+                          {CONTACT_COLUMN_OPTIONS.map((item) => (
+                            <label key={item.key} className="contacts-columns-option">
+                              <input
+                                type="checkbox"
+                                checked={isColumnVisible(item.key)}
+                                onChange={() => toggleColumn(item.key)}
+                              />
+                              <span>{item.label}</span>
+                            </label>
+                          ))}
+                          <button
+                            type="button"
+                            className="contacts-erp-btn"
+                            onClick={() => setVisibleColumns(new Set(DEFAULT_VISIBLE_COLUMNS))}
+                          >
+                            إظهار الكل
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </th>
-                  <th className="contacts-th-filter">
-                    <SearchableMultiFilter
-                      variant="header"
-                      label="المرحلة"
-                      allLabel="كل المراحل"
-                      values={lifecycleFilters}
-                      options={Object.entries(LIFECYCLE_LABELS).map(([value, label]) => ({ value, label }))}
-                      onChange={(values) => {
-                        setLifecycleFilters(values);
-                        syncFilterParams({ lifecycle_stages: values });
-                      }}
-                    />
-                  </th>
-                  <th>الجنس</th>
-                  <th>الهاتف</th>
-                  <th className="contacts-th-filter">
-                    <SearchableMultiFilter
-                      variant="header"
-                      label="المنطقة"
-                      allLabel="كل المناطق"
-                      values={regionFilters}
-                      options={(regions.data ?? []).map((item) => ({
-                        value: item.region,
-                        label: `${item.region} (${item.count.toLocaleString("ar")})`
-                      }))}
-                      onChange={(values) => {
-                        setRegionFilters(values);
-                        syncFilterParams({ regions: values });
-                      }}
-                    />
-                  </th>
-                  <th>البريد</th>
-                  <th className="contacts-th-filter">
-                    <SearchableMultiFilter
-                      variant="header"
-                      label="الفرع"
-                      allLabel="كل الأفرع"
-                      values={organizationFilters}
-                      options={(organizations.data ?? []).map((org) => ({ value: org.id, label: org.name }))}
-                      onChange={(values) => {
-                        setOrganizationFilters(values);
-                        syncFilterParams({ organization_ids: values });
-                      }}
-                    />
-                  </th>
-                  <th className="contacts-th-filter">
-                    <SearchableMultiFilter
-                      variant="header"
-                      label="القناة"
-                      allLabel="كل القنوات"
-                      values={channelFilters}
-                      options={(channels.data ?? []).map((channel) => ({ value: channel.id, label: channel.name }))}
-                      onChange={(values) => {
-                        setChannelFilters(values);
-                        syncFilterParams({ channel_ids: values });
-                      }}
-                    />
-                  </th>
-                  <th className="contacts-th-filter">
-                    <SearchableMultiFilter
-                      variant="header"
-                      label="التصنيفات"
-                      allLabel="كل التصنيفات"
-                      values={tagFilters}
-                      options={(tags.data ?? []).map((tag) => ({ value: tag.id, label: tag.name }))}
-                      onChange={(values) => {
-                        setTagFilters(values);
-                        syncFilterParams({ tag_ids: values });
-                      }}
-                    />
-                  </th>
-                  <th className="contacts-th-filter">
-                    <SearchableMultiFilter
-                      variant="header"
-                      label="الاهتمامات"
-                      allLabel="كل الاهتمامات"
-                      values={interestFilters}
-                      options={(interests.data ?? []).map((interest) => ({ value: interest.id, label: interest.label }))}
-                      onChange={(values) => {
-                        setInterestFilters(values);
-                        syncFilterParams({ interest_ids: values });
-                      }}
-                    />
-                  </th>
-                  <th className="contacts-th-filter">
-                    <SearchableMultiFilter
-                      variant="header"
-                      label="آخر حملة"
-                      allLabel="كل الحملات"
-                      values={lastCampaignFilters}
-                      options={(campaignOptions.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
-                      onChange={(values) => {
-                        setLastCampaignFilters(values);
-                        syncFilterParams({ last_campaign_ids: values });
-                      }}
-                    />
-                  </th>
-                  <th>التسويق</th>
-                  <th>تاريخ الإضافة</th>
-                  <th></th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={16} className="admin-table-empty">
+                    <td colSpan={visibleColumnCount} className="admin-table-empty">
                       لا يوجد عملاء مطابقون للفلاتر الحالية.
                     </td>
                   </tr>
@@ -779,6 +945,7 @@ export default function ContactsPage() {
                       channelName={channelMap.get(item.channel_id) ?? "—"}
                       selected={selectedIds.has(item.id)}
                       isDuplicate={duplicatePhones.has(item.external_address)}
+                      visibleColumns={visibleColumns}
                       onToggleSelect={() => toggleRow(item.id)}
                       onMessage={async () => {
                         try {
@@ -876,6 +1043,7 @@ function ContactRow({
   channelName,
   selected,
   isDuplicate,
+  visibleColumns,
   onToggleSelect,
   onMessage
 }: {
@@ -886,9 +1054,13 @@ function ContactRow({
   channelName: string;
   selected: boolean;
   isDuplicate: boolean;
+  visibleColumns: Set<ContactColumnKey>;
   onToggleSelect: () => void;
   onMessage: () => void;
 }) {
+  function show(key: ContactColumnKey) {
+    return visibleColumns.has(key);
+  }
   const client = useQueryClient();
   const [tagOpen, setTagOpen] = useState(false);
   const [interestOpen, setInterestOpen] = useState(false);
@@ -1031,126 +1203,138 @@ function ContactRow({
           {isDuplicate && <span className="contacts-duplicate-badge" title="رقم مكرر">مكرر</span>}
         </div>
       </td>
-      <td>
-        <span className={`contacts-wa-status contacts-wa-status-${whatsappStatusTone(contact.whatsapp_status)}`}>
-          {formatWhatsAppStatus(contact)}
-        </span>
-      </td>
-      <td>{formatLifecycleStage(contact.lifecycle_stage)}</td>
-      <td>{formatGenderLabel(contact.gender)}</td>
-      <td dir="ltr" className="contacts-phone-cell">{contact.external_address}</td>
-      <td>{contact.region || "—"}</td>
-      <td dir="ltr">{contact.email || "—"}</td>
-      <td>{organizationName}</td>
-      <td>{channelName}</td>
-      <td onClick={(e) => e.stopPropagation()}>
-        <div className="contacts-tags-cell" ref={tagRef}>
-          {assigned.map((tag) => {
-            const colors = tagChipColor(tag.name);
-            return (
-              <button
-                key={tag.id}
-                type="button"
-                className="contacts-tag-chip"
-                style={{ background: colors.bg, color: colors.text, borderColor: colors.border }}
-                onClick={() => void removeTag(tag.id)}
-                title="إزالة التصنيف"
-              >
-                {tag.name} ×
-              </button>
-            );
-          })}
-          <button type="button" className="contacts-tag-add" onClick={() => setTagOpen((v) => !v)}>
-            + تصنيف
-          </button>
-          {tagOpen && (
-            <div className="contacts-tag-dropdown">
-              {available.length === 0 && <p className="hint-text">لا توجد تصنيفات إضافية — أنشئ تصنيفاً جديداً.</p>}
-              {available.map((tag) => (
-                <label key={tag.id} className="contacts-tag-dropdown-check">
-                  <input type="checkbox" checked={false} onChange={() => void addTag(tag.id)} />
-                  <span>{tag.name}</span>
-                </label>
-              ))}
-              <div className="contacts-inline-tag-create contacts-tag-dropdown-create">
-                <input
-                  value={newTagName}
-                  onChange={(event) => setNewTagName(event.target.value)}
-                  placeholder="تصنيف جديد…"
-                  onClick={(event) => event.stopPropagation()}
-                />
+      {show("whatsapp_status") && (
+        <td>
+          <span className={`contacts-wa-status contacts-wa-status-${whatsappStatusTone(contact.whatsapp_status)}`}>
+            {formatWhatsAppStatus(contact)}
+          </span>
+        </td>
+      )}
+      {show("lifecycle") && <td>{formatLifecycleStage(contact.lifecycle_stage)}</td>}
+      {show("gender") && <td>{formatGenderLabel(contact.gender)}</td>}
+      {show("phone") && (
+        <td dir="ltr" className="contacts-phone-cell">
+          {contact.external_address}
+        </td>
+      )}
+      {show("region") && <td>{contact.region || "—"}</td>}
+      {show("email") && <td dir="ltr">{contact.email || "—"}</td>}
+      {show("organization") && <td>{organizationName}</td>}
+      {show("channel") && <td>{channelName}</td>}
+      {show("tags") && (
+        <td onClick={(e) => e.stopPropagation()}>
+          <div className="contacts-tags-cell" ref={tagRef}>
+            {assigned.map((tag) => {
+              const colors = tagChipColor(tag.name);
+              return (
                 <button
+                  key={tag.id}
                   type="button"
-                  className="contacts-erp-btn"
-                  disabled={creatingTag || !newTagName.trim()}
-                  onClick={() => void createAndAssignTag()}
+                  className="contacts-tag-chip"
+                  style={{ background: colors.bg, color: colors.text, borderColor: colors.border }}
+                  onClick={() => void removeTag(tag.id)}
+                  title="إزالة التصنيف"
                 >
-                  +
+                  {tag.name} ×
                 </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </td>
-      <td onClick={(e) => e.stopPropagation()}>
-        <div className="contacts-tags-cell" ref={interestRef}>
-          {assignedInterests.map((interest) => (
-            <button
-              key={interest.id}
-              type="button"
-              className="contacts-tag-chip contacts-interest-chip contacts-tag-chip-active"
-              onClick={() => void removeInterest(interest.id)}
-              title="إزالة الاهتمام"
-            >
-              {interest.label} ×
+              );
+            })}
+            <button type="button" className="contacts-tag-add" onClick={() => setTagOpen((v) => !v)}>
+              + تصنيف
             </button>
-          ))}
-          <button type="button" className="contacts-tag-add" onClick={() => setInterestOpen((v) => !v)}>
-            + اهتمام
-          </button>
-          {interestOpen && (
-            <div className="contacts-tag-dropdown">
-              {availableInterests.length === 0 && <p className="hint-text">لا توجد اهتمامات إضافية — أنشئ اهتماماً جديداً.</p>}
-              {availableInterests.map((interest) => (
-                <label key={interest.id} className="contacts-tag-dropdown-check">
-                  <input type="checkbox" checked={false} onChange={() => void addInterest(interest.id)} />
-                  <span>{interest.label}</span>
-                </label>
-              ))}
-              <div className="contacts-inline-tag-create contacts-tag-dropdown-create">
-                <input
-                  value={newInterestLabel}
-                  onChange={(event) => setNewInterestLabel(event.target.value)}
-                  placeholder="اهتمام جديد…"
-                  onClick={(event) => event.stopPropagation()}
-                />
-                <button
-                  type="button"
-                  className="contacts-erp-btn"
-                  disabled={creatingInterest || !newInterestLabel.trim()}
-                  onClick={() => void createAndAssignInterest()}
-                >
-                  +
-                </button>
+            {tagOpen && (
+              <div className="contacts-tag-dropdown">
+                {available.length === 0 && <p className="hint-text">لا توجد تصنيفات إضافية — أنشئ تصنيفاً جديداً.</p>}
+                {available.map((tag) => (
+                  <label key={tag.id} className="contacts-tag-dropdown-check">
+                    <input type="checkbox" checked={false} onChange={() => void addTag(tag.id)} />
+                    <span>{tag.name}</span>
+                  </label>
+                ))}
+                <div className="contacts-inline-tag-create contacts-tag-dropdown-create">
+                  <input
+                    value={newTagName}
+                    onChange={(event) => setNewTagName(event.target.value)}
+                    placeholder="تصنيف جديد…"
+                    onClick={(event) => event.stopPropagation()}
+                  />
+                  <button
+                    type="button"
+                    className="contacts-erp-btn"
+                    disabled={creatingTag || !newTagName.trim()}
+                    onClick={() => void createAndAssignTag()}
+                  >
+                    +
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      </td>
-      <td className="contacts-date-cell">
-        {contact.last_campaign_at ? (
-          <div className="contacts-name-cell">
-            <strong title={contact.last_campaign_name ?? undefined}>
-              {contact.last_campaign_name || "حملة"}
-            </strong>
-            <span className="hint-text">{formatContactDate(contact.last_campaign_at)}</span>
+            )}
           </div>
-        ) : (
-          "—"
-        )}
-      </td>
-      <td>{contact.marketing_opt_in === false ? "✗" : "✓"}</td>
-      <td className="contacts-date-cell">{formatContactDate(contact.created_at)}</td>
+        </td>
+      )}
+      {show("interests") && (
+        <td onClick={(e) => e.stopPropagation()}>
+          <div className="contacts-tags-cell" ref={interestRef}>
+            {assignedInterests.map((interest) => (
+              <button
+                key={interest.id}
+                type="button"
+                className="contacts-tag-chip contacts-interest-chip contacts-tag-chip-active"
+                onClick={() => void removeInterest(interest.id)}
+                title="إزالة الاهتمام"
+              >
+                {interest.label} ×
+              </button>
+            ))}
+            <button type="button" className="contacts-tag-add" onClick={() => setInterestOpen((v) => !v)}>
+              + اهتمام
+            </button>
+            {interestOpen && (
+              <div className="contacts-tag-dropdown">
+                {availableInterests.length === 0 && <p className="hint-text">لا توجد اهتمامات إضافية — أنشئ اهتماماً جديداً.</p>}
+                {availableInterests.map((interest) => (
+                  <label key={interest.id} className="contacts-tag-dropdown-check">
+                    <input type="checkbox" checked={false} onChange={() => void addInterest(interest.id)} />
+                    <span>{interest.label}</span>
+                  </label>
+                ))}
+                <div className="contacts-inline-tag-create contacts-tag-dropdown-create">
+                  <input
+                    value={newInterestLabel}
+                    onChange={(event) => setNewInterestLabel(event.target.value)}
+                    placeholder="اهتمام جديد…"
+                    onClick={(event) => event.stopPropagation()}
+                  />
+                  <button
+                    type="button"
+                    className="contacts-erp-btn"
+                    disabled={creatingInterest || !newInterestLabel.trim()}
+                    onClick={() => void createAndAssignInterest()}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </td>
+      )}
+      {show("last_campaign") && (
+        <td className="contacts-date-cell">
+          {contact.last_campaign_at ? (
+            <div className="contacts-name-cell">
+              <strong title={contact.last_campaign_name ?? undefined}>
+                {contact.last_campaign_name || "حملة"}
+              </strong>
+              <span className="hint-text">{formatContactDate(contact.last_campaign_at)}</span>
+            </div>
+          ) : (
+            "—"
+          )}
+        </td>
+      )}
+      {show("marketing") && <td>{contact.marketing_opt_in === false ? "✗" : "✓"}</td>}
+      {show("created_at") && <td className="contacts-date-cell">{formatContactDate(contact.created_at)}</td>}
       <td onClick={(e) => e.stopPropagation()}>
         <button type="button" className="contacts-erp-btn contacts-row-action" onClick={() => void onMessage()}>
           رسالة
