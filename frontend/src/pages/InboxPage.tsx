@@ -223,6 +223,8 @@ export default function InboxPage() {
   const draftsByConversationRef = useRef<Record<string, string>>({});
   const textRef = useRef(text);
   textRef.current = text;
+  /** Skip URL→state sync for one turn after a chip click so stale URL can't revert the new view. */
+  const skipUrlViewSyncRef = useRef(false);
 
   const showArchived = filter === "archived";
   const showSnoozed = filter === "snoozed";
@@ -279,32 +281,32 @@ export default function InboxPage() {
   });
 
   useEffect(() => {
-    const allowed: InboxFilter[] = ["engaged", "all", "unread", "waiting", "mine", "starred", "archived", "snoozed"];
-    if (urlFilter && allowed.includes(urlFilter as InboxFilter)) {
-      if (urlFilter !== filter) setFilter(urlFilter as InboxFilter);
+    // Chip clicks update state + URL together; ignore one stale URL pass so
+    // inbox_scope=mine can't snap «الكل» back before the router commits.
+    if (skipUrlViewSyncRef.current) {
+      skipUrlViewSyncRef.current = false;
       return;
     }
-    // Only adopt needs_reply deep links when no explicit filter is in the URL.
-    // Do not re-apply after the user leaves waiting (e.g. clicks «الكل»).
-    if ((urlNeedsReply === "1" || urlNeedsReply === "true") && filter !== "waiting" && !urlFilter) {
+    const allowed: InboxFilter[] = ["engaged", "all", "unread", "waiting", "mine", "starred", "archived", "snoozed"];
+    if (urlFilter && allowed.includes(urlFilter as InboxFilter)) {
+      setFilter(urlFilter as InboxFilter);
+    } else if (urlNeedsReply === "1" || urlNeedsReply === "true") {
       setFilter("waiting");
     }
-  }, [urlFilter, urlNeedsReply, filter]);
 
-  useEffect(() => {
     if (
       urlInboxScope === "mine" ||
       urlInboxScope === "team" ||
       urlInboxScope === "unassigned" ||
       urlInboxScope === "collaborations" ||
       urlInboxScope === "blocked" ||
-      urlInboxScope === "custom" ||
-      urlInboxScope === "all"
+      urlInboxScope === "custom"
     ) {
-      const nextScope = urlInboxScope === "all" ? "all" : urlInboxScope;
-      if (nextScope !== inboxScope) setInboxScope(nextScope);
+      setInboxScope(urlInboxScope);
+    } else if (urlInboxScope === "all" || urlInboxScope == null) {
+      setInboxScope("all");
     }
-  }, [urlInboxScope, inboxScope]);
+  }, [urlFilter, urlNeedsReply, urlInboxScope]);
 
   useEffect(() => {
     if (urlOrganizationId && urlOrganizationId !== workspaceOrganizationId) {
@@ -1415,6 +1417,9 @@ export default function InboxPage() {
   function applyInboxView(options: { filter?: InboxFilter; scope?: InboxScope }) {
     const nextFilter = options.filter ?? filter;
     const nextScope = options.scope ?? inboxScope;
+    // Prevent stale URL (still on mine/waiting) from overwriting the new chip state
+    // before React Router commits the updated search params.
+    skipUrlViewSyncRef.current = true;
     if (options.filter != null) setFilter(nextFilter);
     if (options.scope != null) {
       setInboxScope(nextScope);
@@ -1441,6 +1446,10 @@ export default function InboxPage() {
       next.set("filter", "all");
     }
     setSearchParams(next, { replace: true });
+    // Fallback if search params are unchanged (no URL effect) so the skip flag can't stick.
+    window.setTimeout(() => {
+      skipUrlViewSyncRef.current = false;
+    }, 0);
   }
 
   function applyInboxFilter(nextFilter: InboxFilter) {
