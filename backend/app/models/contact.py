@@ -29,6 +29,7 @@ class Contact(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     )
     external_address: Mapped[str] = mapped_column(String(120), index=True, nullable=False)
     display_name: Mapped[str | None] = mapped_column(String(160))
+    avatar_url: Mapped[str | None] = mapped_column(String(1000))
     email: Mapped[str | None] = mapped_column(String(320))
     language: Mapped[str | None] = mapped_column(String(10))
     country_code: Mapped[str | None] = mapped_column(String(2))
