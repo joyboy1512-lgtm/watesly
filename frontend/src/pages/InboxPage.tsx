@@ -133,7 +133,10 @@ export default function InboxPage() {
   const [noteText, setNoteText] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(() => {
     const allowed: InboxFilter[] = ["engaged", "all", "unread", "waiting", "mine", "starred", "archived", "snoozed"];
-    return allowed.includes(urlFilter as InboxFilter) ? (urlFilter as InboxFilter) : "all";
+    if (allowed.includes(urlFilter as InboxFilter)) return urlFilter as InboxFilter;
+    // Deep links from dashboard may only set needs_reply=1 — treat as waiting.
+    if (urlNeedsReply === "1" || urlNeedsReply === "true") return "waiting";
+    return "all";
   });
   const [listLimit, setListLimit] = useState(INBOX_CONVERSATIONS_PAGE_SIZE);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -225,8 +228,9 @@ export default function InboxPage() {
   const showSnoozed = filter === "snoozed";
   /** Default: only conversations with customer inbound activity; «الكل» turns this off. */
   const engagedOnly = filter !== "all" && filter !== "waiting";
-  const needsReplyOnly =
-    filter === "waiting" || urlNeedsReply === "1" || urlNeedsReply === "true";
+  // Drive waiting from filter state only so «الكل» applies on the first click
+  // even if the URL still briefly carries needs_reply from a deep link.
+  const needsReplyOnly = filter === "waiting";
   const conversationsQuery = useQuery({
     queryKey: [
       "conversations",
@@ -276,10 +280,16 @@ export default function InboxPage() {
 
   useEffect(() => {
     const allowed: InboxFilter[] = ["engaged", "all", "unread", "waiting", "mine", "starred", "archived", "snoozed"];
-    if (urlFilter && allowed.includes(urlFilter as InboxFilter) && urlFilter !== filter) {
-      setFilter(urlFilter as InboxFilter);
+    if (urlFilter && allowed.includes(urlFilter as InboxFilter)) {
+      if (urlFilter !== filter) setFilter(urlFilter as InboxFilter);
+      return;
     }
-  }, [urlFilter, filter]);
+    // Only adopt needs_reply deep links when no explicit filter is in the URL.
+    // Do not re-apply after the user leaves waiting (e.g. clicks «الكل»).
+    if ((urlNeedsReply === "1" || urlNeedsReply === "true") && filter !== "waiting" && !urlFilter) {
+      setFilter("waiting");
+    }
+  }, [urlFilter, urlNeedsReply, filter]);
 
   useEffect(() => {
     if (
@@ -1416,10 +1426,19 @@ export default function InboxPage() {
       else next.set("filter", nextFilter);
       if (nextFilter === "waiting") next.set("needs_reply", "1");
       else next.delete("needs_reply");
+      // Leaving waiting / opening «الكل» should drop drill-down constraints in one click.
+      if (nextFilter !== "waiting") next.delete("open_only");
     }
     if (options.scope != null) {
       if (nextScope === "all") next.delete("inbox_scope");
       else next.set("inbox_scope", nextScope);
+    }
+    // «الكل» always resets to the full inbox view in a single click.
+    if (options.filter === "all" && options.scope === "all") {
+      next.delete("needs_reply");
+      next.delete("open_only");
+      next.delete("inbox_scope");
+      next.set("filter", "all");
     }
     setSearchParams(next, { replace: true });
   }
@@ -1927,7 +1946,7 @@ export default function InboxPage() {
               className={quickChipMineActive ? "active" : ""}
               onClick={() => applyInboxView({ scope: "mine", filter: "all" })}
             >
-              لي
+              المعيّنة لي
             </button>
             <button
               type="button"
