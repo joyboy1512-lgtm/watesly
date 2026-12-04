@@ -51,6 +51,7 @@ class ContactResponse(BaseModel):
     channel_id: UUID
     external_address: str
     display_name: str | None
+    avatar_url: str | None = None
     email: EmailStr | None
     language: str | None
     country_code: str | None

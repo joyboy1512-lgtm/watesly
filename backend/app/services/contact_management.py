@@ -77,6 +77,7 @@ async def update_contact(
     account_id: UUID,
     contact_id: UUID,
     display_name: str | None = None,
+    avatar_url: str | None = None,
     email: str | None = None,
     language: str | None = None,
     country_code: str | None = None,
@@ -88,6 +89,9 @@ async def update_contact(
     if display_name is not None:
         contact.display_name = display_name
         contact.gender = await infer_gender_with_llm_fallback(display_name)
+    if avatar_url is not None:
+        cleaned_avatar = avatar_url.strip()
+        contact.avatar_url = cleaned_avatar[:1000] if cleaned_avatar else None
     if email is not None:
         contact.email = email
     if language is not None:

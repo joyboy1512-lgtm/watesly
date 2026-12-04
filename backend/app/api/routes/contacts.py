@@ -53,6 +53,7 @@ LIFECYCLE_STAGES = ("lead", "prospect", "customer", "churned")
 
 class ContactUpdateBody(BaseModel):
     display_name: str | None = None
+    avatar_url: str | None = Field(default=None, max_length=1000)
     email: str | None = None
     language: str | None = None
     country_code: str | None = None
@@ -492,6 +493,7 @@ async def patch_contact(
             account_id=context.account_id,
             contact_id=contact_id,
             display_name=payload.display_name,
+            avatar_url=payload.avatar_url,
             email=payload.email,
             language=payload.language,
             country_code=payload.country_code,

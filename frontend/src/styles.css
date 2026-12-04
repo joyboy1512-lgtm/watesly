@@ -1377,6 +1377,244 @@ select, input, textarea {
   background: var(--panel-soft);
 }
 
+.customer-panel-v2 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.customer-profile-v2 {
+  text-align: center;
+}
+
+.customer-avatar-wrap {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  margin-bottom: 8px;
+}
+
+.customer-avatar-image {
+  object-fit: cover;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  box-shadow: 0 4px 12px rgba(7, 94, 84, 0.22);
+  background: #fff;
+}
+
+.customer-avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.customer-phone-chip {
+  border: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.customer-phone-chip:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.customer-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.customer-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.customer-link-row-primary {
+  margin-top: 12px;
+}
+
+.customer-panel-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  background: color-mix(in srgb, var(--panel-soft) 88%, #fff);
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(7, 94, 84, 0.1);
+}
+
+.customer-panel-tabs button {
+  border: 0;
+  background: #fff;
+  color: var(--primary-darker);
+  border-radius: 999px;
+  padding: 7px 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(7, 94, 84, 0.1);
+}
+
+.customer-panel-tabs button.active {
+  background: linear-gradient(145deg, var(--primary) 0%, var(--primary-dark) 100%);
+  color: #fff;
+}
+
+.customer-panel-body {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+}
+
+.customer-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.customer-stat-grid > div {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary-soft) 55%, #fff);
+}
+
+.customer-stat-grid span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.customer-stat-grid strong {
+  color: var(--primary-darker);
+  font-size: 15px;
+}
+
+.customer-quick-note {
+  display: grid;
+  gap: 8px;
+}
+
+.customer-quick-note input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 12px;
+  font: inherit;
+  background: #fff;
+}
+
+.lifecycle-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lifecycle-step {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px 4px;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  cursor: pointer;
+  color: var(--muted);
+  font: inherit;
+}
+
+.lifecycle-step i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #eef1f3;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.lifecycle-step span {
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.lifecycle-step.is-done {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+  color: var(--primary-darker);
+}
+
+.lifecycle-step.is-done i {
+  background: var(--primary-soft);
+  color: var(--primary-darker);
+}
+
+.lifecycle-step.is-active {
+  background: linear-gradient(145deg, var(--primary) 0%, var(--primary-dark) 100%);
+  border-color: transparent;
+  color: #fff;
+}
+
+.lifecycle-step.is-active i {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.lifecycle-alt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.lifecycle-alt-row .secondary-button.is-active,
+.customer-danger-zone .secondary-button.is-active {
+  background: var(--primary-soft);
+  color: var(--primary-darker);
+}
+
+.customer-danger-zone .customer-archive-btn {
+  color: #8a2f3d;
+}
+
+.customer-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+@media (max-width: 1180px) {
+  .customer-panel-tabs {
+    position: sticky;
+    top: 46px;
+  }
+}
+
 .customer-panel .panel-close {
   background: #fff;
   color: var(--primary-darker);

@@ -55,9 +55,7 @@ import InboxShortcutsMenu from "../components/InboxShortcutsMenu";
 import InboxListMessagePanel from "../components/InboxListMessagePanel";
 import InboxFlowSend from "../components/InboxFlowSend";
 import InboxReplyButtonsPanel from "../components/InboxReplyButtonsPanel";
-import InboxTimeline from "../components/InboxTimeline";
-import InboxCustomFieldsPanel from "../components/InboxCustomFieldsPanel";
-import InboxMergeSuggestions from "../components/InboxMergeSuggestions";
+import InboxCustomerPanel from "../components/InboxCustomerPanel";
 import type { Conversation, Message } from "../types/api";
 import type { Tag, Note } from "../types/inbox";
 import Icon, { WhatsAppBrandMark } from "../components/Icon";
@@ -835,9 +833,14 @@ export default function InboxPage() {
     enabled: Boolean(selectedConversation?.contact_id),
     queryFn: async () =>
       (
-        await api.get<{ id: string; lifecycle_stage?: string }>(
-          `/contacts/${selectedConversation!.contact_id}`
-        )
+        await api.get<{
+          id: string;
+          lifecycle_stage?: string;
+          avatar_url?: string | null;
+          email?: string | null;
+          region?: string | null;
+          display_name?: string | null;
+        }>(`/contacts/${selectedConversation!.contact_id}`)
       ).data
   });
   const csatQuery = useQuery({
@@ -3186,149 +3189,62 @@ export default function InboxPage() {
         />
       </section>
 
-      <aside className="customer-panel" ref={customerPanelRef}><button className="panel-close" onClick={() => setDetailsOpen(false)}>×</button><div className="customer-profile"><div className="avatar avatar-large">{(selectedConversation?.contact_name || selectedConversation?.contact_address || "?").slice(0, 2).toUpperCase()}</div><h3>{selectedConversation?.contact_name || "عميل"}</h3><span dir="ltr">{selectedConversation?.contact_address}</span>
-        {selectedConversation && (
-          <div className="customer-link-row">
-            <Link to={`/contacts?q=${encodeURIComponent(selectedConversation.contact_address)}`} className="secondary-button">ملف العميل</Link>
-            <Link to="/crm" className="secondary-button">CRM</Link>
-            <button type="button" className="secondary-button" onClick={() => void createDealFromInbox()} disabled={!selectedId || isArchived}>
-              صفقة CRM
-            </button>
-          </div>
-        )}
-        {selectedConversation && (
-          <div className="customer-select-actions">
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => toggleChecked(selectedConversation.id)}
-            >
-              {checkedIds.includes(selectedConversation.id) ? "إلغاء التحديد" : "تحديد المحادثة"}
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={isArchived || bulkBusy}
-              onClick={() => void archiveConversationIds([selectedConversation.id])}
-            >
-              حذف المحادثة
-            </button>
-          </div>
-        )}
-      </div>
-        {(inboxContext?.attribution?.source_campaign_name || inboxContext?.attribution?.source_tracked_link_name) && (
-          <div className="customer-section">
-            <h4>مصدر العميل</h4>
-            {inboxContext.attribution.source_campaign_name && (
-              <p className="inbox-attribution-row">
-                <span>حملة</span>
-                <Link to="/campaigns">{inboxContext.attribution.source_campaign_name}</Link>
-              </p>
-            )}
-            {inboxContext.attribution.source_tracked_link_name && (
-              <p className="inbox-attribution-row">
-                <span>رابط تتبع</span>
-                <strong>{inboxContext.attribution.source_tracked_link_name}</strong>
-              </p>
-            )}
-          </div>
-        )}
-        {(inboxContext?.knowledge_articles ?? []).length > 0 && (
-          <div className="customer-section">
-            <h4>قاعدة المعرفة</h4>
-            <p className="hint-text">مقالات ذات صلة بآخر رسالة العميل</p>
-            <div className="inbox-kb-list">
-              {(inboxContext?.knowledge_articles ?? []).map((article) => (
-                <article key={article.id} className="inbox-kb-card">
-                  <strong>{article.title}</strong>
-                  <p>{article.body}</p>
-                  <button type="button" className="secondary-button" onClick={() => void applyReplyTemplate(article.body, { articleId: article.id })} disabled={isArchived}>
-                    استخدام كرد
-                  </button>
-                </article>
-              ))}
-            </div>
-            <button type="button" className="secondary-button" onClick={() => void generateFaqFromConversation()} disabled={isArchived || !selectedId}>
-              توليد FAQ من المحادثة
-            </button>
-          </div>
-        )}
-        <div className="customer-section"><h4>إدارة المحادثة</h4><label className="control-label"><span>الموظف المسؤول</span><select value={selectedConversation?.assigned_membership_id ?? ""} onChange={(e) => void updateConversation({ assigned_membership_id: e.target.value || null })}><option value="">غير معيّنة</option>{(employeesQuery.data ?? []).map((item: { membership_id: string; full_name: string; role: string }) => <option key={item.membership_id} value={item.membership_id}>{item.full_name} · {item.role}</option>)}</select></label><label className="control-label"><span>مرحلة Lifecycle</span><select value={contactDetailQuery.data?.lifecycle_stage ?? "lead"} disabled={!selectedConversation?.contact_id || isArchived || contactDetailQuery.isLoading} onChange={(e) => { const contactId = selectedConversation?.contact_id; if (!contactId) return; void api.patch(`/contacts/${contactId}`, { lifecycle_stage: e.target.value }).then(() => queryClient.invalidateQueries({ queryKey: ["inbox-contact", contactId] })).then(() => toastStore.getState().show("تم تحديث مرحلة العميل.", "success")).catch(() => toastStore.getState().show("تعذر تحديث المرحلة.", "error")); }}><option value="lead">استفسار جديد</option><option value="qualified">اكتملت البيانات</option><option value="proposal">أُرسل العرض</option><option value="won">تم الحجز</option><option value="customer">عميل</option><option value="lost">خسارة</option><option value="churned">متوقف</option></select></label><label className="control-label"><span>الحالة</span><select value={selectedConversation?.status ?? "open"} onChange={(e) => void updateConversation({ status: e.target.value })}><option value="open">مفتوحة</option><option value="pending">قيد الانتظار</option><option value="closed">مغلقة</option><option value="spam">مزعجة</option></select></label><label className="control-label"><span>الأولوية</span><select value={selectedConversation?.priority ?? "normal"} onChange={(e) => void updateConversation({ priority: e.target.value })}><option value="low">منخفضة</option><option value="normal">عادية</option><option value="high">مرتفعة</option><option value="urgent">عاجلة</option></select></label></div>
-        <InboxCustomFieldsPanel contactId={selectedConversation?.contact_id ?? null} disabled={isArchived} />
-        <InboxMergeSuggestions contactId={selectedConversation?.contact_id ?? null} disabled={isArchived} />
-        <InboxTimeline conversationId={selectedId} />
-        <div className="customer-section"><h4>الوسوم</h4><div className="tag-list">{(conversationTagsQuery.data ?? []).map((tag) => <button key={tag.id} onClick={() => void removeTag(tag.id)}>{tag.name} ×</button>)}</div><select className="tag-select" defaultValue="" onChange={(e) => { if (e.target.value) void addTag(e.target.value); e.currentTarget.value = ""; }}><option value="">إضافة وسم</option>{(allTagsQuery.data ?? []).filter((tag) => !(conversationTagsQuery.data ?? []).some((item) => item.id === tag.id)).map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}</select></div>
-        <div className="customer-section">
-          <h4>المرفقات</h4>
-          {conversationAttachments.length === 0 ? (
-            <p className="hint-text">لا مرفقات في هذه المحادثة بعد.</p>
-          ) : (
-            <div className="inbox-attachments-strip" role="list" aria-label="مرفقات المحادثة">
-              {conversationAttachments.map((item) => {
-                const label =
-                  item.type === "image"
-                    ? "صورة"
-                    : item.type === "video"
-                      ? "فيديو"
-                      : item.type === "audio"
-                        ? "صوت"
-                        : "ملف";
-                const title = item.media_filename || item.media_caption || item.text_body || label;
-                return (
-                  <a
-                    key={item.id}
-                    className={`inbox-attachment-tile is-${item.type}`}
-                    href={item.media_url ?? "#"}
-                    target="_blank"
-                    rel="noreferrer"
-                    role="listitem"
-                    title={`${label} · ${item.direction === "inbound" ? "وارد" : "صادر"}`}
-                  >
-                    {item.type === "image" && item.media_url ? (
-                      <img src={item.media_url} alt={title} loading="lazy" />
-                    ) : item.type === "video" && item.media_url ? (
-                      <video src={item.media_url} muted preload="metadata" playsInline />
-                    ) : (
-                      <span className="inbox-attachment-fallback">
-                        {item.type === "audio" ? "♪" : "📄"}
-                        <small>{title}</small>
-                      </span>
-                    )}
-                    <span className="inbox-attachment-meta">
-                      {label}
-                      <small>{item.direction === "inbound" ? "وارد" : "صادر"}</small>
-                    </span>
-                  </a>
-                );
-              })}
-            </div>
-          )}
-        </div>
-        <div className="customer-section">
-          <h4>تقييم CSAT</h4>
-          {csatQuery.data?.score != null ? (
-            <p className="hint-text">
-              آخر تقييم: <strong>{csatQuery.data.score}/5</strong>
-              {csatQuery.data.comment ? ` — ${csatQuery.data.comment}` : ""}
-              {csatQuery.data.source ? ` · المصدر: ${csatQuery.data.source}` : ""}
-            </p>
-          ) : (
-            <p className="hint-text">لا تقييم محفوظ بعد. بعد إغلاق المحادثة — أو يُرسل العميل: تقييم:5</p>
-          )}
-          <div className="inline-actions">
-            <select value={csatScore} onChange={(e) => setCsatScore(e.target.value)}>
-              <option value="">—</option>
-              <option value="5">5 ممتاز</option>
-              <option value="4">4 جيد</option>
-              <option value="3">3 متوسط</option>
-              <option value="2">2 ضعيف</option>
-              <option value="1">1 سيء</option>
-            </select>
-            <button type="button" className="secondary-button" onClick={() => void submitCsat()} disabled={!csatScore || !selectedId}>حفظ</button>
-          </div>
-        </div>
-        <div className="customer-section"><h4>ملاحظات داخلية</h4><div className="notes-list">{(notesQuery.data ?? []).filter((note) => (note.kind ?? "note") !== "whisper").map((note) => <article key={note.id}><p>{note.body}</p><small>{new Date(note.created_at).toLocaleString("ar")}</small></article>)}</div><textarea placeholder="أضف ملاحظة للفريق…" value={noteText} onChange={(e) => setNoteText(e.target.value)} /><button className="secondary-action" onClick={() => void saveNote()} disabled={!noteText.trim()}>حفظ الملاحظة</button></div>
-      </aside>
+      <InboxCustomerPanel
+        panelRef={customerPanelRef}
+        onClose={() => setDetailsOpen(false)}
+        conversation={selectedConversation}
+        conversationId={selectedId}
+        isArchived={isArchived}
+        windowClosed={windowClosed}
+        channelType={
+          selectedConversation?.channel_type ??
+          channelOptions.find((row) => row.id === selectedConversation?.channel_id)?.type ??
+          "whatsapp"
+        }
+        channelLabel={
+          channelOptions.find((row) => row.id === selectedConversation?.channel_id)?.name ??
+          CHANNEL_TYPE_SHORT[
+            selectedConversation?.channel_type ??
+              channelOptions.find((row) => row.id === selectedConversation?.channel_id)?.type ??
+              "whatsapp"
+          ] ??
+          "قناة"
+        }
+        statusLabels={statusLabels}
+        priorityLabels={priorityLabels}
+        contactDetail={contactDetailQuery.data ?? null}
+        contactLoading={contactDetailQuery.isLoading}
+        employees={(employeesQuery.data ?? []) as Array<{ membership_id: string; full_name: string; role: string }>}
+        canViewUsers={canViewUsers}
+        tags={conversationTagsQuery.data ?? []}
+        allTags={allTagsQuery.data ?? []}
+        notes={notesQuery.data ?? []}
+        noteText={noteText}
+        onNoteTextChange={setNoteText}
+        onSaveNote={() => void saveNote()}
+        csat={csatQuery.data}
+        csatScore={csatScore}
+        onCsatScoreChange={setCsatScore}
+        onSubmitCsat={() => void submitCsat()}
+        attachments={conversationAttachments}
+        knowledgeArticles={inboxContext?.knowledge_articles ?? []}
+        attribution={inboxContext?.attribution}
+        checked={Boolean(selectedConversation && checkedIds.includes(selectedConversation.id))}
+        bulkBusy={bulkBusy}
+        onToggleChecked={() => {
+          if (selectedConversation) toggleChecked(selectedConversation.id);
+        }}
+        onArchive={() => {
+          if (selectedConversation) void archiveConversationIds([selectedConversation.id]);
+        }}
+        onUpdateConversation={updateConversation}
+        onAddTag={(tagId) => void addTag(tagId)}
+        onRemoveTag={(tagId) => void removeTag(tagId)}
+        onApplyReplyTemplate={(body, meta) => void applyReplyTemplate(body, { articleId: meta?.articleId })}
+        onGenerateFaq={() => void generateFaqFromConversation()}
+        onCreateDeal={() => void createDealFromInbox()}
+        onCopyPhone={() => void copyCustomerPhone()}
+      />
       {detailsOpen && <button className="customer-overlay" onClick={() => setDetailsOpen(false)} aria-label="إغلاق التفاصيل" />}
     </main>
   );
