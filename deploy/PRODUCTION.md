@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-04) — Customer panel upgrade
+
+| Item | Value |
+|------|-------|
+| Commit | `28e4fcd` |
+| Alembic | `0081_contact_avatar_url` |
+| Frontend | `0.33.65` |
+| Live assets | `index-GLlN4Aom.js`, `index-B6ZuRq8l.css` |
+
 ### Production snapshot (2026-12-04) — Inbox mine↔all one-click race fix
 
 | Item | Value |

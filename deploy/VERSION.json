@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "427f225",
-    "git_commit_message": "Merge inbox mine/all one-click race fix into production-unified",
-    "alembic_head": "0080_team_shift_hours",
+    "git_commit": "28e4fcd",
+    "git_commit_message": "Merge customer panel upgrade into production-unified",
+    "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.64",
+    "frontend_version": "0.33.65",
     "live_assets": {
-      "js": "index-BSZZHiWV.js",
-      "css": "index-atyImym2.css"
+      "js": "index-GLlN4Aom.js",
+      "css": "index-B6ZuRq8l.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.64",
+    "frontend": "0.33.65",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "427f225",
-  "notes": "Fix mine↔all chip race so All applies on first click"
+  "commit": "28e4fcd",
+  "notes": "Inbox customer panel tabs (summary/ops/knowledge/history/media/CRM) + manual avatar upload"
 }
