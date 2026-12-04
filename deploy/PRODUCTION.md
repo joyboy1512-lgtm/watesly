@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-05) — Contacts table controls
+
+| Item | Value |
+|------|-------|
+| Commit | `59cfe61` |
+| Alembic | `0081_contact_avatar_url` |
+| Frontend | `0.33.66` |
+| Live assets | `index-DNLmW0bY.js`, `index-uWqGvey1.css` |
+
 ### Production snapshot (2026-12-04) — Customer panel upgrade
 
 | Item | Value |

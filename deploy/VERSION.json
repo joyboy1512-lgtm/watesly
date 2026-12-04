@@ -1,6 +1,6 @@
 {
   "product": "Watesly",
-  "updated_at": "2026-12-04",
+  "updated_at": "2026-12-05",
   "production": {
     "domain": "watesly.com",
     "api": "https://api.watesly.com",
@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "28e4fcd",
-    "git_commit_message": "Merge customer panel upgrade into production-unified",
+    "git_commit": "59cfe61",
+    "git_commit_message": "Merge contacts table controls into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.65",
+    "frontend_version": "0.33.66",
     "live_assets": {
-      "js": "index-GLlN4Aom.js",
-      "css": "index-B6ZuRq8l.css"
+      "js": "index-DNLmW0bY.js",
+      "css": "index-uWqGvey1.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.65",
+    "frontend": "0.33.66",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "28e4fcd",
-  "notes": "Inbox customer panel tabs (summary/ops/knowledge/history/media/CRM) + manual avatar upload"
+  "commit": "59cfe61",
+  "notes": "Contacts table: centered headers, selectable page size, show/hide columns"
 }
