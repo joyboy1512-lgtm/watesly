@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-04) — Inbox mine↔all one-click race fix
+
+| Item | Value |
+|------|-------|
+| Commit | `427f225` |
+| Alembic | `0080_team_shift_hours` |
+| Frontend | `0.33.64` |
+| Live assets | `index-BSZZHiWV.js`, `index-atyImym2.css` |
+
 ### Production snapshot (2026-12-04) — Inbox الكل one-click + المعيّنة لي
 
 | Item | Value |
