@@ -1,6 +1,6 @@
 {
   "product": "Watesly",
-  "updated_at": "2026-12-05",
+  "updated_at": "2026-12-06",
   "production": {
     "domain": "watesly.com",
     "api": "https://api.watesly.com",
@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "0af0445",
-    "git_commit_message": "Merge inbox mobile composer cleanup into production-unified",
+    "git_commit": "92ed1a9",
+    "git_commit_message": "Merge inbox mobile declutter into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.67",
+    "frontend_version": "0.33.68",
     "live_assets": {
-      "js": "index-ynaWW9c7.js",
-      "css": "index-BejLPSpA.css"
+      "js": "index-DzMTeCRW.js",
+      "css": "index-idAjWMVR.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.67",
+    "frontend": "0.33.68",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "0af0445",
-  "notes": "Inbox mobile: de-crowd composer + customer data access"
+  "commit": "92ed1a9",
+  "notes": "Inbox mobile: customer data header-only, hide channel pills"
 }
