@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-06) — Inbox mobile declutter
+
+| Item | Value |
+|------|-------|
+| Commit | `92ed1a9` |
+| Alembic | `0081_contact_avatar_url` |
+| Frontend | `0.33.68` |
+| Live assets | `index-DzMTeCRW.js`, `index-idAjWMVR.css` |
+
 ### Production snapshot (2026-12-05) — Inbox mobile composer cleanup
 
 | Item | Value |
