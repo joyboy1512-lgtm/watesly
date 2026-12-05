@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "d65c1e9",
-    "git_commit_message": "Record production 0.33.66 contacts table controls",
+    "git_commit": "0af0445",
+    "git_commit_message": "Merge inbox mobile composer cleanup into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.66",
+    "frontend_version": "0.33.67",
     "live_assets": {
-      "js": "index-DNLmW0bY.js",
-      "css": "index-uWqGvey1.css"
+      "js": "index-ynaWW9c7.js",
+      "css": "index-BejLPSpA.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.66",
+    "frontend": "0.33.67",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "d65c1e9",
-  "notes": "Contacts table: centered headers, selectable page size, show/hide columns"
+  "commit": "0af0445",
+  "notes": "Inbox mobile: de-crowd composer + customer data access"
 }
