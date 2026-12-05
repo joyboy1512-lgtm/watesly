@@ -2660,19 +2660,6 @@ export default function InboxPage() {
         )}
         {!windowClosed && !isArchived && (
         <div className="chat-composer-shell">
-        {selectedConversation && (
-          <div className="inbox-mobile-customer-strip">
-            <div className="inbox-mobile-customer-strip-main">
-              <strong>{selectedConversation.contact_name || selectedConversation.contact_address}</strong>
-              {selectedConversation.contact_name && selectedConversation.contact_address ? (
-                <span dir="ltr">{selectedConversation.contact_address}</span>
-              ) : null}
-            </div>
-            <button type="button" className="inbox-mobile-customer-strip-btn" onClick={openCustomerDetails}>
-              بيانات العميل
-            </button>
-          </div>
-        )}
         <form className="chat-composer-form" onSubmit={handleSend}>
           <div className="chat-composer-extras">
           {suggestedReplies.length > 0 && (

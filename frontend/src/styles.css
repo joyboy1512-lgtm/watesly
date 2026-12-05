@@ -2201,9 +2201,6 @@ select, input, textarea {
 .inbox-customer-details-btn {
   display: none;
 }
-.inbox-mobile-customer-strip {
-  display: none;
-}
 .chat-header .mobile-back-button { color: #fff; }
 .chat-header .priority-badge {
   background: rgba(255, 255, 255, 0.16);
@@ -2762,16 +2759,20 @@ select, input, textarea {
 
   .app-content.app-content--inbox .chat-user span {
     font-size: 11px;
-    line-height: 1.45;
+    line-height: 1.35;
     overflow: hidden;
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
   }
 
   .app-content.app-content--inbox .inbox-channel-switcher {
-    flex-wrap: wrap;
-    margin-top: 6px;
+    display: none !important;
+  }
+
+  .app-content.app-content--inbox .chat-header {
+    min-height: 56px;
+    padding-block: calc(8px + env(safe-area-inset-top, 0px) * 0.2) 8px;
   }
 
   .app-content.app-content--inbox .chat-header-actions {
@@ -2789,10 +2790,10 @@ select, input, textarea {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 36px;
+    height: 34px;
     min-width: 0;
-    padding: 0 12px;
-    border-radius: 11px;
+    padding: 0 11px;
+    border-radius: 10px;
     border: 1px solid rgba(255, 255, 255, 0.28);
     background: rgba(255, 255, 255, 0.18);
     color: #fff;
@@ -2806,70 +2807,30 @@ select, input, textarea {
     opacity: 0.45;
   }
 
-  .app-content.app-content--inbox .chat-composer-shell {
-    padding: 6px 10px calc(10px + env(safe-area-inset-bottom, 0px));
-    gap: 6px;
+  .app-content.app-content--inbox .conversation-message-search {
+    padding-block: 6px;
   }
 
-  .app-content.app-content--inbox .inbox-mobile-customer-strip {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 8px 10px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-  }
-
-  .app-content.app-content--inbox .inbox-mobile-customer-strip-main {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .app-content.app-content--inbox .inbox-mobile-customer-strip-main strong {
-    color: #fff;
+  .app-content.app-content--inbox .conversation-message-search input {
+    min-height: 34px;
     font-size: 13px;
-    font-weight: 800;
-    line-height: 1.25;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .app-content.app-content--inbox .inbox-mobile-customer-strip-main span {
-    color: rgba(255, 255, 255, 0.78);
-    font-size: 11px;
-    line-height: 1.3;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .app-content.app-content--inbox .inbox-mobile-customer-strip-btn {
-    flex-shrink: 0;
-    height: 32px;
-    padding: 0 10px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    background: #fff;
-    color: var(--primary-darker);
-    font-size: 12px;
-    font-weight: 800;
-    white-space: nowrap;
+  .app-content.app-content--inbox .chat-composer-shell {
+    padding: 4px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 4px;
   }
 
   .app-content.app-content--inbox .chat-composer-extras {
-    max-height: min(26vh, 200px);
-    gap: 4px;
+    max-height: min(22vh, 160px);
+    gap: 3px;
   }
 
   .app-content.app-content--inbox .chat-composer-extras:has(.inbox-product-picker),
   .app-content.app-content--inbox .chat-composer-extras:has(.inbox-reply-buttons-panel),
   .app-content.app-content--inbox .chat-composer-extras:has(.inbox-shortcuts-form),
   .app-content.app-content--inbox .chat-composer-extras:has(.quick-replies-panel-inline) {
-    max-height: min(42vh, 320px);
+    max-height: min(38vh, 280px);
   }
 
   .app-content.app-content--inbox .composer-variable-row {
@@ -2934,13 +2895,43 @@ select, input, textarea {
 
   .app-content.app-content--inbox .inbox-send-mode-tab {
     justify-content: center;
-    padding: 7px 8px;
+    padding: 6px 8px;
     border-radius: 10px;
+  }
+
+  .app-content.app-content--inbox .inbox-send-mode-tab strong {
+    font-size: 12px;
   }
 
   .app-content.app-content--inbox .inbox-send-mode-tab span,
   .app-content.app-content--inbox .inbox-send-mode-banner {
     display: none;
+  }
+
+  .app-content.app-content--inbox .composer-controls-row:has(.inbox-send-mode) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "toolbar toolbar"
+      "sendmode translate";
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 4px;
+  }
+
+  .app-content.app-content--inbox .composer-controls-row .composer-toolbar {
+    grid-area: toolbar;
+  }
+
+  .app-content.app-content--inbox .composer-controls-row .inbox-send-mode {
+    grid-area: sendmode;
+    min-width: 0;
+  }
+
+  .app-content.app-content--inbox .composer-controls-row .inbox-translate-bar {
+    grid-area: translate;
+    width: auto;
+    justify-self: end;
   }
 
   .app-content.app-content--inbox .inbox-translate-bar:not(.is-open) .inbox-translate-tools {
@@ -2951,7 +2942,8 @@ select, input, textarea {
     justify-content: flex-end;
   }
 
-  .app-content.app-content--inbox .inbox-translate-bar {
+  .app-content.app-content--inbox .inbox-translate-bar.is-open {
+    grid-column: 1 / -1;
     width: 100%;
   }
 
