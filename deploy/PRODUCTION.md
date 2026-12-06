@@ -16,6 +16,15 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-06) — Translate overlap fix
+
+| Item | Value |
+|------|-------|
+| Commit | `8e6350f` |
+| Alembic | `0081_contact_avatar_url` |
+| Frontend | `0.33.69` |
+| Live assets | `index-BbbGOwrh.js`, `index-BIguhmJe.css` |
+
 ### Production snapshot (2026-12-06) — Inbox mobile declutter
 
 | Item | Value |
