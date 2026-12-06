@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "92ed1a9",
-    "git_commit_message": "Merge inbox mobile declutter into production-unified",
+    "git_commit": "8e6350f",
+    "git_commit_message": "Merge translate overlap fix into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.68",
+    "frontend_version": "0.33.69",
     "live_assets": {
-      "js": "index-DzMTeCRW.js",
-      "css": "index-idAjWMVR.css"
+      "js": "index-BbbGOwrh.js",
+      "css": "index-BIguhmJe.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.68",
+    "frontend": "0.33.69",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "92ed1a9",
-  "notes": "Inbox mobile: customer data header-only, hide channel pills"
+  "commit": "8e6350f",
+  "notes": "Fix mobile translate overlapping whisper tabs"
 }
