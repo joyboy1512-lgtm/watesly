@@ -2910,12 +2910,12 @@ select, input, textarea {
 
   .app-content.app-content--inbox .composer-controls-row:has(.inbox-send-mode) {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr;
     grid-template-areas:
-      "toolbar toolbar"
-      "sendmode translate";
-    align-items: center;
-    column-gap: 8px;
+      "toolbar"
+      "sendmode"
+      "translate";
+    align-items: stretch;
     row-gap: 4px;
   }
 
@@ -2926,12 +2926,15 @@ select, input, textarea {
   .app-content.app-content--inbox .composer-controls-row .inbox-send-mode {
     grid-area: sendmode;
     min-width: 0;
+    width: 100%;
   }
 
   .app-content.app-content--inbox .composer-controls-row .inbox-translate-bar {
     grid-area: translate;
-    width: auto;
-    justify-self: end;
+    width: 100%;
+    max-width: 100%;
+    justify-self: stretch;
+    align-items: stretch;
   }
 
   .app-content.app-content--inbox .inbox-translate-bar:not(.is-open) .inbox-translate-tools {
@@ -2943,8 +2946,27 @@ select, input, textarea {
   }
 
   .app-content.app-content--inbox .inbox-translate-bar.is-open {
-    grid-column: 1 / -1;
     width: 100%;
+    max-width: 100%;
+  }
+
+  .app-content.app-content--inbox .inbox-translate-bar.is-open .inbox-translate-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .app-content.app-content--inbox .inbox-translate-bar.is-open .inbox-translate-tools {
+    width: 100%;
+    min-width: 0;
+    align-items: stretch;
+  }
+
+  .app-content.app-content--inbox .inbox-translate-bar.is-open .inbox-translate-action {
+    width: 100%;
+    min-width: 0;
   }
 
   .app-content.app-content--inbox .inbox-translate-row {
@@ -2963,6 +2985,10 @@ select, input, textarea {
   .app-content.app-content--inbox .inbox-translate-bar select {
     min-width: 0;
     width: 100%;
+  }
+
+  .app-content.app-content--inbox .inbox-translate-hint {
+    text-align: start;
   }
 
   .app-content.app-content--inbox .composer-meta-compact {
