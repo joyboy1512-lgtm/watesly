@@ -55,6 +55,17 @@ def test_realtime_delivery_status_events_are_published() -> None:
     assert "message.status_updated" in reliability
 
 
+def test_delivery_status_webhooks_do_not_bump_last_message_at() -> None:
+    """Late read/delivered receipts must not resurface old chats in the inbox."""
+    source = read("app/services/whatsapp.py")
+    marker = 'event_type == "message_status"'
+    idx = source.index(marker)
+    status_block = source[idx : idx + 2500]
+    assert 'message.provider_payload = {**existing, "delivery_status": status_item}' in status_block
+    assert "conversation.last_message_at = datetime.now(UTC)" not in status_block
+    assert "delivery_status_event" in status_block
+
+
 def test_external_api_uses_whatsapp_window_module() -> None:
     source = read("app/api/routes/external.py")
     assert "app.services.whatsapp_window import compute_service_window" in source

@@ -757,9 +757,9 @@ async def store_and_process_webhook(db: AsyncSession, payload: dict) -> dict[str
                             pass
                         existing = message.provider_payload if isinstance(message.provider_payload, dict) else {}
                         message.provider_payload = {**existing, "delivery_status": status_item}
-                        conversation = await db.get(Conversation, message.conversation_id)
-                        if conversation is not None:
-                            conversation.last_message_at = datetime.now(UTC)
+                        # Do not bump conversation.last_message_at on delivery/read
+                        # receipts — late "read" events were resurfacing old campaign
+                        # chats at the top of the inbox without a new message.
                         if status_value in {"sent", "delivered", "read", "failed"}:
                             from app.services.meta_reliability import delivery_status_event
 
