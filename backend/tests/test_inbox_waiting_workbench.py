@@ -12,7 +12,7 @@ def test_inbox_waiting_workbench_and_oldest_cta() -> None:
     assert "فتح أقدم محادثة تنتظر الرد" in page
     assert "inbox-workbench-idle" in page
     assert "pickOldestWaitingConversation" in page
-    assert "sortWaitingOldestFirst" in page
+    assert "sortWaitingNewestFirst" in page
     assert "clearConversationSelection" in page
     assert "draftsByConversationRef" in page
     assert "composer-more" in page
@@ -31,7 +31,12 @@ def test_waiting_duration_helper_supports_days() -> None:
     assert "ي" in helpers
 
 
-def test_needs_reply_list_orders_oldest_first() -> None:
+def test_needs_reply_list_orders_newest_first() -> None:
     conversations = read("app/services/conversations.py")
+    helpers = read("../frontend/src/lib/inboxHelpers.ts")
+    page = read("../frontend/src/pages/InboxPage.tsx")
     assert "needs_reply is True" in conversations
-    assert "last_message_at.asc()" in conversations
+    assert "desc(Conversation.last_message_at).nulls_last()" in conversations
+    assert "last_message_at.asc()" not in conversations
+    assert "sortWaitingNewestFirst" in helpers
+    assert "sortWaitingNewestFirst(rows)" in page
