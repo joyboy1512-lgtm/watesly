@@ -2041,7 +2041,7 @@ select, input, textarea {
 .conversation-row {
   width: 100%;
   border: 0;
-  border-bottom: 1px solid #dfe5e9;
+  border-bottom: 1px solid #c9d1d6;
   background: #fff;
   color: var(--text);
   display: flex;
