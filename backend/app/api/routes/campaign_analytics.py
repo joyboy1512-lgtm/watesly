@@ -16,6 +16,7 @@ from app.services.campaign_reporting import (
     campaign_activity_log,
     campaign_calendar_events,
     campaign_details,
+    campaign_filter_options,
     campaign_message_preview,
     campaign_performance_series,
     campaign_recipients_page,
@@ -80,6 +81,14 @@ async def summary(
     return await campaign_summary(
         db, account_id=context.account_id, membership=context.membership, filters=filters
     )
+
+
+@router.get("/filter-options")
+async def filter_options(
+    context: AuthContext = Depends(require_permissions(Permission.CAMPAIGNS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    return await campaign_filter_options(db, account_id=context.account_id, membership=context.membership)
 
 
 @router.get("/performance")

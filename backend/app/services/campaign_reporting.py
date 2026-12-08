@@ -480,6 +480,7 @@ def _serialize_list_row(row: Any) -> dict:
             "verified_name": row.verified_name,
         },
         "template": {"name": row.template_name, "language": row.template_language},
+        "created_by_user_id": campaign.created_by_user_id,
         "created_by_name": row.created_by_name,
         "metrics": _metrics_payload(row),
     }
@@ -1159,6 +1160,35 @@ async def campaign_activity_log(
     epoch = datetime(1970, 1, 1, tzinfo=UTC)
     events.sort(key=lambda e: e["at"] or epoch)
     return {"events": events, "is_complete_audit_log": False}
+
+
+async def campaign_filter_options(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    membership: Membership | None,
+) -> dict:
+    """Creators and templates that appear on campaigns visible to this member."""
+    scope = await _scope_clauses(db, account_id, membership)
+    visible = select(Campaign.created_by_user_id, Campaign.template_id).where(*scope).subquery()
+    creators = (
+        await db.execute(
+            select(User.id, User.full_name)
+            .where(User.id.in_(select(visible.c.created_by_user_id)))
+            .order_by(User.full_name.asc())
+        )
+    ).all()
+    templates = (
+        await db.execute(
+            select(WhatsAppTemplate.id, WhatsAppTemplate.name, WhatsAppTemplate.language)
+            .where(WhatsAppTemplate.account_id == account_id, WhatsAppTemplate.id.in_(select(visible.c.template_id)))
+            .order_by(WhatsAppTemplate.name.asc())
+        )
+    ).all()
+    return {
+        "creators": [{"id": row.id, "name": row.full_name} for row in creators],
+        "templates": [{"id": row.id, "name": row.name, "language": row.language} for row in templates],
+    }
 
 
 async def campaign_calendar_events(

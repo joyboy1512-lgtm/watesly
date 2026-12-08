@@ -346,6 +346,10 @@ async def test_workspace_isolation(db):
     export = await reporting.export_campaigns(db, account_id=account_a, membership=None, filters=CampaignFilters(archive="all"), ids=[foreign.id])
     assert b"theirs" not in export
 
+    options = await reporting.campaign_filter_options(db, account_id=account_a, membership=None)
+    assert [c["name"] for c in options["creators"]] == ["Owner A"]
+    assert [tpl["name"] for tpl in options["templates"]] == [ws_a["template"].name]
+
     for fn in (
         reporting.campaign_details,
         reporting.campaign_recipients_page,
