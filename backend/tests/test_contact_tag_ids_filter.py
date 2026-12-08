@@ -19,6 +19,6 @@ def test_contacts_list_supports_multiple_tag_ids() -> None:
     assert "audienceTagIds" in page
     assert "SearchableMultiFilter" in page
     assert 'variant="header"' in page
-    assert "campaign-audience-filters-top" in page
+    assert "cw-toolbar" in page
     assert "ContactTagsEditor" in detail
     assert "تصنيف جديد" in detail

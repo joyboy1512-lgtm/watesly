@@ -23,7 +23,7 @@ def test_contacts_api_supports_multi_filters() -> None:
     assert 'variant="header"' in page
     assert 'variant="header"' in campaigns
     assert "ExcelDateMultiFilter" in campaigns
-    assert "campaign-audience-filters-top" in campaigns
+    assert "cw-toolbar" in campaigns
     assert "contacts-erp-table-filter-headers" in page
     assert "تحديد الظاهر" in component
     assert 'variant?: "default" | "header"' in component

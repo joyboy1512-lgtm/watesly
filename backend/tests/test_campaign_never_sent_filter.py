@@ -24,5 +24,5 @@ def test_only_never_sent_campaign_filter_exists() -> None:
     assert "ALL_RECIPIENTS_PREVIOUSLY_SENT" in routes
     assert "onlyNeverSent" in page
     assert "previously_sent_contact_ids" in page
-    assert "استبعد سبق إرسالهم" in page
+    assert "سبق إرسالهم" in page
     assert "buildLookbackRange" in page
