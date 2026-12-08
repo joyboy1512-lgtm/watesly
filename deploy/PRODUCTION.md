@@ -16,6 +16,17 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Campaigns dashboard redesign
+
+| Item | Value |
+|------|-------|
+| Commit | `f2e5c5a` (PR #245) |
+| Alembic | `0081_contact_avatar_url` (no migration) |
+| Frontend | `0.33.75` |
+| Live assets | `index-CFXqDfPO.js`, `index-B_qja66t.css` |
+| Server backup | `/opt/watesly/backups/20261208-222554` |
+| Rollback | redeploy `a3d2270` (0.33.74) |
+
 ### Production snapshot (2026-12-06) — Translate overlap fix
 
 | Item | Value |

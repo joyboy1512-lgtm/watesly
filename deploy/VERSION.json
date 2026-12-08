@@ -1,6 +1,6 @@
 {
   "product": "Watesly",
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-09",
   "production": {
     "domain": "watesly.com",
     "api": "https://api.watesly.com",
@@ -8,16 +8,16 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "743c89b",
-    "git_commit_message": "Inbox waiting newest + light lines + unread badge",
+    "git_commit": "f2e5c5a",
+    "git_commit_message": "Merge campaigns redesign into production-unified (#245)",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.74",
+    "frontend_version": "0.33.75",
     "live_assets": {
-      "js": "index-txaxdxQk.js",
-      "css": "index-DdWCQ7BG.css"
+      "js": "index-CFXqDfPO.js",
+      "css": "index-B_qja66t.css"
     },
-    "server_backup": "/opt/watesly/backups/20261125-163029"
+    "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
@@ -28,6 +28,6 @@
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "743c89b",
-  "notes": "Waiting newest-first, light dividers, unread badge, drop list قالب"
+  "commit": "f2e5c5a",
+  "notes": "Campaigns dashboard redesign + read-only campaign analytics"
 }
