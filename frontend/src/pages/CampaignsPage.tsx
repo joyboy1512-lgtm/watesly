@@ -2,7 +2,11 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "re
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, formatApiError } from "../lib/api";
-import { approveAndStartCampaign, computeCampaignStats } from "../lib/campaignHelpers";
+import { approveAndStartCampaign } from "../lib/campaignHelpers";
+import CampaignsDashboard from "../components/campaigns/CampaignsDashboard";
+import type { CampaignRow } from "../components/campaigns/campaignAnalytics";
+import { useCurrentUser } from "../hooks/usePermissions";
+import i18n from "../i18n";
 import { type PreflightCheck } from "../lib/growthFeatures";
 import {
   buildSendComponents,
@@ -32,12 +36,11 @@ import ExcelDateMultiFilter from "../components/ExcelDateMultiFilter";
 import { type InterestCategory } from "../lib/interestHelpers";
 import { toastStore } from "../stores/toast";
 import {
-  CampaignResultsTable,
+  CampaignRecipientsPanel,
   isActiveCampaignStatus,
   campaignReportNeedsRefresh,
   useCampaignActions,
-  type CampaignReport,
-  type CampaignSummaryRow
+  type CampaignReport
 } from "../components/CampaignRecipientsPanel";
 
 type Organization = { id: string; name: string };
@@ -203,11 +206,11 @@ export default function CampaignsPage() {
     startDraftCampaign
   } = useCampaignActions();
 
+  const currentUser = useCurrentUser();
   const [activeTab, setActiveTab] = useState<PageTab>("list");
   const [createStep, setCreateStep] = useState<1 | 2 | 3 | 4>(1);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [archiveFilter, setArchiveFilter] = useState<ArchiveFilter>("active");
+  const [archiveFilter] = useState<ArchiveFilter>("active");
+  const reportCampaignId = searchParams.get("report");
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
   const [name, setName] = useState("");
@@ -226,7 +229,6 @@ export default function CampaignsPage() {
   const [audienceRegions, setAudienceRegions] = useState<string[]>([]);
   const [audienceSegmentFilterId, setAudienceSegmentFilterId] = useState("");
   const [audienceLastCampaignDates, setAudienceLastCampaignDates] = useState<string[]>([]);
-  const [expandedCampaignId, setExpandedCampaignId] = useState<string | null>(null);
   const [highlightCampaignId, setHighlightCampaignId] = useState<string | null>(null);
   const [campaignMediaOverride, setCampaignMediaOverride] = useState<UploadedFile | null>(null);
   const [uploadingCampaignMedia, setUploadingCampaignMedia] = useState(false);
@@ -365,6 +367,7 @@ export default function CampaignsPage() {
       const params = archiveFilter === "archived" ? { archived_only: true } : {};
       return (await api.get<CampaignListItem[]>("/campaigns", { params })).data;
     },
+    enabled: activeTab === "list",
     refetchInterval: (query) => {
       const rows = query.state.data ?? [];
       if (rows.some((item) => isActiveCampaignStatus(item.status))) return 3000;
@@ -391,58 +394,56 @@ export default function CampaignsPage() {
     queryFn: async () => (await api.get<CatalogProductOption[]>("/catalog")).data
   });
 
-  const templateMap = useMemo(
-    () => new Map((templates.data ?? []).map((item) => [item.id, item.name])),
-    [templates.data]
-  );
-  const accountMap = useMemo(
-    () => new Map(
-      (accounts.data ?? []).map((item) => [
-        item.id,
-        item.verified_name || item.display_phone_number
-      ])
-    ),
+  const channelFilterOptions = useMemo(
+    () =>
+      (accounts.data ?? []).map((item) => ({
+        id: item.id,
+        label: [item.verified_name || item.channel_name, item.display_phone_number].filter(Boolean).join(" · ")
+      })),
     [accounts.data]
   );
 
-  const campaignRows = useMemo<CampaignSummaryRow[]>(
-    () => (campaigns.data ?? []).map((campaign) => ({
-      id: campaign.id,
-      name: campaign.name,
-      status: campaign.status,
-      scheduled_at: campaign.scheduled_at,
-      started_at: campaign.started_at,
-      completed_at: campaign.completed_at,
-      archived_at: campaign.archived_at,
-      template_name: templateMap.get(campaign.template_id) ?? null,
-      account_label: accountMap.get(campaign.whatsapp_account_id) ?? null,
-      total: campaign.report.total,
-      sent: campaign.report.sent,
-      delivered: campaign.report.delivered,
-      read: campaign.report.read,
-      failed: campaign.report.failed,
-      pending: campaign.report.pending
-    })),
-    [campaigns.data, templateMap, accountMap]
-  );
+  const reportCampaign = useQuery({
+    queryKey: ["campaign-report", reportCampaignId],
+    queryFn: async () => (await api.get<CampaignReport>(`/campaigns/${reportCampaignId}/report`)).data,
+    enabled: Boolean(reportCampaignId),
+    refetchInterval: 5000
+  });
+  const reportCampaignDetails = useQuery({
+    queryKey: ["campaigns", "analytics", "details", reportCampaignId],
+    queryFn: async () =>
+      (await api.get<CampaignRow>(`/campaign-analytics/campaigns/${reportCampaignId}`)).data,
+    enabled: Boolean(reportCampaignId)
+  });
 
-  const stats = useMemo(() => computeCampaignStats(campaignRows), [campaignRows]);
+  function openReport(id: string | null) {
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set("report", id);
+    else next.delete("report");
+    setSearchParams(next);
+  }
 
-  const filteredRows = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return campaignRows.filter((item) => {
-      if (statusFilter && item.status !== statusFilter) return false;
-      if (!term) return true;
-      const haystack = `${item.name} ${item.template_name ?? ""} ${item.account_label ?? ""}`.toLowerCase();
-      return haystack.includes(term);
-    });
-  }, [campaignRows, search, statusFilter]);
-
-  useEffect(() => {
-    if (!highlightCampaignId) return;
-    const timer = window.setTimeout(() => setHighlightCampaignId(null), 8000);
-    return () => window.clearTimeout(timer);
-  }, [highlightCampaignId]);
+  function duplicateCampaign(row: CampaignRow) {
+    const template = approvedTemplates.find((item) => item.id === row.template_id);
+    const templateUsable = Boolean(template && template.whatsapp_account_id === row.whatsapp_account_id);
+    setName(`${row.name} - نسخة`);
+    setOrganizationId(row.organization_id);
+    setAccountId(row.whatsapp_account_id);
+    setTemplateId(templateUsable ? row.template_id : "");
+    setIncludeOptOutOption(row.include_opt_out_option);
+    setSelectedContacts([]);
+    setExcelAudienceIds([]);
+    setSegmentAudienceIds([]);
+    setScheduledAtLocal("");
+    setCampaignMediaOverride(null);
+    setPreflight(null);
+    setCreateStep(1);
+    setActiveTab("create");
+    toastStore.getState().show(
+      i18n.t(templateUsable ? "campaignsUi.actions.duplicateDone" : "campaignsUi.actions.duplicateTemplateMissing"),
+      templateUsable ? "success" : "error"
+    );
+  }
 
   useEffect(() => {
     if (searchParams.get("action") === "create") {
@@ -933,7 +934,6 @@ export default function CampaignsPage() {
         requestOptions
       );
       const followUpId = response.data.id as string;
-      setExpandedCampaignId(followUpId);
       setHighlightCampaignId(followUpId);
       setActiveTab("list");
       try {
@@ -1099,7 +1099,6 @@ export default function CampaignsPage() {
       setSegmentAudienceIds([]);
       setCampaignMediaOverride(null);
       setScheduledAtLocal("");
-      setExpandedCampaignId(campaignId);
       setHighlightCampaignId(campaignId);
       setActiveTab("list");
       if (scheduledAtIso) {
@@ -1179,125 +1178,78 @@ export default function CampaignsPage() {
   }
 
   return (
-    <main className="page campaigns-page">
-      <header className="page-header">
-        <div>
-          <span className="eyebrow whatsapp-eyebrow">WhatsApp Business API</span>
-          <h1>حملات WhatsApp</h1>
-          <p>جدول موحّد لكل حملة — الحالة، النتائج، التسليم، والإجراءات في صف واحد.</p>
-        </div>
-        <Link to="/templates" className="secondary-button">القوالب ←</Link>
-      </header>
+    <main className={`page campaigns-page${activeTab === "list" ? " campaigns-page-dashboard" : ""}`}>
+      <CampaignsDashboard
+        userId={currentUser.data?.email}
+        permissions={currentUser.data?.permissions ?? []}
+        channelOptions={channelFilterOptions}
+        actionBusyId={actionBusyId}
+        focusCampaignId={highlightCampaignId}
+        onFocusHandled={() => setHighlightCampaignId(null)}
+        hidden={activeTab !== "list" || Boolean(reportCampaignId)}
+        handlers={{
+          onPause: handlePause,
+          onCancel: handleCancel,
+          onArchive: handleArchive,
+          onUnarchive: handleUnarchive,
+          onDeleteDraft: handleDeleteDraft,
+          onStartDraft: startDraftCampaign,
+          onFollowUp: createFollowUp,
+          onDuplicate: duplicateCampaign,
+          onOpenReport: (id) => openReport(id),
+          onCreate: () => setActiveTab("create"),
+          onLinks: () => setActiveTab("links")
+        }}
+      />
 
-      <section className="admin-stats-row admin-stats-row-brand">
-        <article className="admin-stat-card admin-stat-card-brand"><span>إجمالي الحملات</span><strong>{stats.total}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>قيد الإرسال</span><strong>{stats.running}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>مكتملة</span><strong>{stats.completed}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>فشلت</span><strong>{stats.failed}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>مسودات</span><strong>{stats.draft}</strong></article>
-      </section>
-
-      <div className="campaigns-page-tabs">
-        <button
-          type="button"
-          className={activeTab === "list" ? "campaigns-tab active" : "campaigns-tab"}
-          onClick={() => setActiveTab("list")}
-        >
-          جدول الحملات
-        </button>
-        <button
-          type="button"
-          className={activeTab === "create" ? "campaigns-tab active" : "campaigns-tab"}
-          onClick={() => setActiveTab("create")}
-        >
-          إنشاء حملة
-        </button>
-        <button
-          type="button"
-          className={activeTab === "links" ? "campaigns-tab active" : "campaigns-tab"}
-          onClick={() => setActiveTab("links")}
-        >
-          روابط التتبع
-        </button>
-      </div>
-
-      {activeTab === "list" && (
-        <section className={`card admin-table-card${highlightCampaignId ? " campaigns-list-highlight" : ""}`}>
-          <div className="admin-table-header">
+      {activeTab === "list" && reportCampaignId && (
+        <section className="card campaigns-full-report">
+          <div className="campaigns-subpage-bar">
+            <button type="button" className="secondary-button compact" onClick={() => openReport(null)}>
+              {i18n.dir() === "rtl" ? "→" : "←"} {i18n.t("campaignsUi.fullReport.back")}
+            </button>
             <div>
-              <h2>{archiveFilter === "archived" ? "أرشيف الحملات" : "جدول الحملات"}</h2>
-              <small>
-                {filteredRows.length} حملة ·{" "}
-                {archiveFilter === "archived"
-                  ? "حملات مؤرشفة — اضغط «استعادة» لإرجاعها للقائمة النشطة"
-                  : "الحملات المنتهية يمكن أرشفتها من عمود الإجراءات أو من التقرير"}
-              </small>
+              <h2>{i18n.t("campaignsUi.fullReport.title")}</h2>
+              {reportCampaignDetails.data && <small>{reportCampaignDetails.data.name}</small>}
             </div>
           </div>
-
-          <div className="inline-actions" style={{ padding: "12px 16px 0" }}>
-            <button
-              type="button"
-              className={archiveFilter === "active" ? "whatsapp-button compact" : "secondary-button compact"}
-              onClick={() => setArchiveFilter("active")}
-            >
-              الحملات النشطة
-            </button>
-            <button
-              type="button"
-              className={archiveFilter === "archived" ? "whatsapp-button compact" : "secondary-button compact"}
-              onClick={() => setArchiveFilter("archived")}
-            >
-              الأرشيف
-            </button>
-          </div>
-
-          <div className="admin-toolbar" style={{ padding: "12px 16px 0" }}>
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="بحث بالاسم أو القالب أو الحساب…"
-            />
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">كل الحالات</option>
-              <option value="running">قيد الإرسال</option>
-              <option value="scheduled">مجدولة</option>
-              <option value="completed">مكتملة</option>
-              <option value="completed_with_errors">مكتملة بأخطاء</option>
-              <option value="failed">فشلت</option>
-              <option value="paused">موقوفة</option>
-              <option value="draft">مسودة</option>
-              <option value="cancelled">ملغاة</option>
-            </select>
-          </div>
-
-          {campaigns.isLoading && <p className="hint-text" style={{ padding: "12px 16px" }}>جاري تحميل الحملات…</p>}
-          {campaigns.isError && <p className="hint-text" style={{ padding: "12px 16px" }}>تعذر تحميل الحملات.</p>}
-          {!campaigns.isLoading && !campaigns.isError && (
-            <CampaignResultsTable
-              items={filteredRows}
-              expandedCampaignId={expandedCampaignId}
-              onToggleExpanded={(id) => setExpandedCampaignId((current) => (current === id ? null : id))}
-              autoRefresh
-              emptyLabel={
-                archiveFilter === "archived"
-                  ? "لا توجد حملات مؤرشفة."
-                  : "لا توجد حملات بعد. أنشئ حملة من تبويب «إنشاء حملة»."
-              }
-              actions={{
-                onFollowUp: archiveFilter === "active" ? createFollowUp : undefined,
-                onPause: handlePause,
-                onCancel: handleCancel,
-                onArchive: handleArchive,
-                onUnarchive: handleUnarchive,
-                onDeleteDraft: handleDeleteDraft,
-                onStartDraft: archiveFilter === "active" ? startDraftCampaign : undefined,
-                showArchived: archiveFilter === "archived",
-                actionBusyId
-              }}
-            />
-          )}
+          <CampaignRecipientsPanel
+            campaignId={reportCampaignId}
+            status={reportCampaignDetails.data?.status}
+            report={reportCampaign.data}
+            archivedAt={reportCampaignDetails.data?.archived_at}
+            showArchived={Boolean(reportCampaignDetails.data?.archived_at)}
+            onArchive={reportCampaignDetails.data && !reportCampaignDetails.data.archived_at ? () => handleArchive(reportCampaignId) : undefined}
+            onUnarchive={reportCampaignDetails.data?.archived_at ? () => handleUnarchive(reportCampaignId) : undefined}
+            onClose={() => openReport(null)}
+            actionBusy={actionBusyId === reportCampaignId}
+          />
         </section>
+      )}
+
+      {activeTab !== "list" && (
+        <div className="campaigns-subpage-bar">
+          <button type="button" className="secondary-button compact" onClick={() => setActiveTab("list")}>
+            {i18n.dir() === "rtl" ? "→" : "←"} {i18n.t("campaignsUi.backToCampaigns")}
+          </button>
+          <div className="campaigns-page-tabs">
+            <button
+              type="button"
+              className={activeTab === "create" ? "campaigns-tab active" : "campaigns-tab"}
+              onClick={() => setActiveTab("create")}
+            >
+              إنشاء حملة
+            </button>
+            <button
+              type="button"
+              className={activeTab === "links" ? "campaigns-tab active" : "campaigns-tab"}
+              onClick={() => setActiveTab("links")}
+            >
+              روابط التتبع
+            </button>
+          </div>
+          <Link to="/templates" className="secondary-button compact">القوالب ←</Link>
+        </div>
       )}
 
       {activeTab === "create" && (

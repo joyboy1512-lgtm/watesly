@@ -70,6 +70,20 @@ export function pickOldestWaitingConversation<T extends { waiting_minutes?: numb
   })[0] ?? null;
 }
 
+/** Newest waiting first — same order as the main inbox list. */
+export function sortWaitingNewestFirst<T extends { waiting_minutes?: number | null; last_inbound_at?: string | null; last_message_at?: string | null }>(
+  items: T[]
+): T[] {
+  return [...items].sort((a, b) => {
+    const aAt = a.last_inbound_at || a.last_message_at || "";
+    const bAt = b.last_inbound_at || b.last_message_at || "";
+    const atDiff = bAt.localeCompare(aAt);
+    if (atDiff !== 0) return atDiff;
+    return (a.waiting_minutes ?? 0) - (b.waiting_minutes ?? 0);
+  });
+}
+
+/** @deprecated Prefer sortWaitingNewestFirst; kept for oldest-CTA helpers/tests. */
 export function sortWaitingOldestFirst<T extends { waiting_minutes?: number | null; last_inbound_at?: string | null; last_message_at?: string | null }>(
   items: T[]
 ): T[] {

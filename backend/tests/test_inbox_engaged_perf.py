@@ -40,9 +40,9 @@ def test_inbox_page_defaults_to_engaged_with_paged_limit() -> None:
     page = read("../frontend/src/pages/InboxPage.tsx")
     helpers = read("../frontend/src/lib/inboxHelpers.ts")
     assert "INBOX_CONVERSATIONS_PAGE_SIZE = 100" in helpers
-    # Default remains «engaged»; URL may override via lazy useState initializer.
+    # Default is «all» (so الكل is one click); URL may override via lazy useState.
     assert 'useState<InboxFilter>(' in page
-    assert ': "engaged"' in page or '? (urlFilter as InboxFilter) : "engaged"' in page
+    assert 'return "all"' in page
     assert "engaged_only: engagedOnly" in page
     assert "limit: listLimit" in page
     assert 'filter !== "all"' in page

@@ -10,6 +10,7 @@ from app.api.routes.billing import router as billing_router
 from app.api.routes.channels import router as channels_router
 from app.api.routes.catalog import router as catalog_router
 from app.api.routes.campaigns import router as campaigns_router
+from app.api.routes.campaign_analytics import router as campaign_analytics_router
 from app.api.routes.contacts import router as contacts_router
 from app.api.routes.core_engine import router as core_engine_router
 from app.api.routes.dashboard import router as dashboard_router
@@ -49,6 +50,7 @@ api_router.include_router(billing_router, prefix="/billing", tags=["billing"])
 api_router.include_router(channels_router, prefix="/channels", tags=["channels"])
 api_router.include_router(templates_router, prefix="/templates", tags=["templates"])
 api_router.include_router(campaigns_router, prefix="/campaigns", tags=["campaigns"])
+api_router.include_router(campaign_analytics_router, prefix="/campaign-analytics", tags=["campaign-analytics"])
 api_router.include_router(contacts_router, prefix="/contacts", tags=["contacts"])
 api_router.include_router(catalog_router, prefix="/catalog", tags=["catalog"])
 api_router.include_router(core_engine_router, prefix="/core", tags=["core-engine"])

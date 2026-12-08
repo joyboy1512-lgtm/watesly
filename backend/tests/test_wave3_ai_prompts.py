@@ -32,7 +32,8 @@ async def test_rewrite_rejects_unsupported_prompt() -> None:
 def test_inbox_tools_exposes_rewrite_route() -> None:
     routes = read("app/api/routes/inbox_tools.py")
     page = read("../frontend/src/pages/InboxPage.tsx")
+    panel = read("../frontend/src/components/InboxCustomerPanel.tsx")
     assert '@router.post("/rewrite")' in routes
     assert "/inbox-tools/rewrite" in page
     assert "تحسين الصياغة" in page
-    assert "مرحلة Lifecycle" in page
+    assert "مرحلة العميل" in panel

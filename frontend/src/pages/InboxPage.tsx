@@ -19,7 +19,7 @@ import {
   phonesMatch,
   pickOldestWaitingConversation,
   snoozeUntilTomorrowMorning,
-  sortWaitingOldestFirst,
+  sortWaitingNewestFirst,
   startConversationOnChannel
 } from "../lib/inboxHelpers";
 import { formatAppTime } from "../lib/language";
@@ -439,7 +439,7 @@ export default function InboxPage() {
     });
     // Waiting queue: oldest inbound needing a reply first (longest wait).
     if (filter === "waiting" || needsReplyOnly || slaBreachedOnly) {
-      return sortWaitingOldestFirst(rows);
+      return sortWaitingNewestFirst(rows);
     }
     return rows;
   }, [channelScopedConversations, filter, search, needsReplyOnly, slaBreachedOnly]);
@@ -2072,9 +2072,10 @@ export default function InboxPage() {
           {!conversationsQuery.isLoading && filtered.length === 0 && <div className="inbox-state"><strong>لا توجد نتائج</strong><span>جرّب تغيير البحث أو الفلتر.</span></div>}
           {filtered.map((item) => {
             const isChecked = checkedIds.includes(item.id);
+            const unreadCount = item.unread_count ?? 0;
             return (
               <div
-                className={`conversation-row ${selectedId === item.id ? "active" : ""}${item.needs_reply ? " needs-reply" : ""}${isChecked ? " checked" : ""}`}
+                className={`conversation-row ${selectedId === item.id ? "active" : ""}${item.needs_reply ? " needs-reply" : ""}${isChecked ? " checked" : ""}${unreadCount > 0 ? " has-unread" : ""}`}
                 key={item.id}
               >
                 <label className="conversation-row-check" onClick={(e) => e.stopPropagation()}>
@@ -2090,7 +2091,16 @@ export default function InboxPage() {
                   <div className="conversation-copy">
                     <div className="conversation-title-line">
                       <strong>{item.contact_name || item.contact_address}</strong>
-                      <time>{item.last_message_at ? formatAppTime(item.last_message_at) : ""}</time>
+                      <div className="conversation-meta">
+                        <time className={unreadCount > 0 ? "has-unread" : undefined}>
+                          {item.last_message_at ? formatAppTime(item.last_message_at) : ""}
+                        </time>
+                        {unreadCount > 0 && (
+                          <b className="conversation-unread" aria-label={`${unreadCount} غير مقروء`}>
+                            {unreadCount.toLocaleString("ar")}
+                          </b>
+                        )}
+                      </div>
                     </div>
                     <div className="conversation-preview">
                       {(item.channel_type ?? channelOptions.find((row) => row.id === item.channel_id)?.type ?? "whatsapp") === "whatsapp" && (
@@ -2111,11 +2121,9 @@ export default function InboxPage() {
                           مؤجلة {formatSnoozedUntil(item.snoozed_until)}
                         </small>
                       )}
-                      {item.requires_template && <small className="window-badge closed">قالب</small>}
                       {(item.priority === "urgent" || item.priority === "high") && (
                         <small className={`priority-pill priority-${item.priority}`}>{priorityLabels[item.priority]}</small>
                       )}
-                      {(item.unread_count ?? 0) > 0 && <b>{item.unread_count}</b>}
                     </div>
                   </div>
                 </button>
@@ -2915,7 +2923,6 @@ export default function InboxPage() {
                   onClick={() => setWhisperMode(false)}
                 >
                   <strong>للعميل</strong>
-                  <span>واتساب ظاهر</span>
                 </button>
                 <button
                   type="button"
@@ -2929,7 +2936,6 @@ export default function InboxPage() {
                   }}
                 >
                   <strong>همس موظف</strong>
-                  <span>داخلي فقط</span>
                 </button>
               </div>
               <div
