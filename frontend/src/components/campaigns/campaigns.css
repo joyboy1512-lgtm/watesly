@@ -159,6 +159,11 @@
 .cmp-header-text h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 800; }
 .cmp-header-text p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
 .cmp-header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* The global topbar is hidden at this width, leaving the fixed menu button over the page title. */
+@media (max-width: 720px) {
+  .cmp-header-text { padding-inline-start: 54px; min-height: 42px; }
+  .campaigns-subpage-bar { padding-inline-start: 54px; min-height: 42px; }
+}
 .cmp-updated {
   display: inline-flex;
   align-items: center;
