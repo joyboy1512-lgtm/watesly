@@ -367,7 +367,7 @@ export default function CampaignsPage() {
       const params = archiveFilter === "archived" ? { archived_only: true } : {};
       return (await api.get<CampaignListItem[]>("/campaigns", { params })).data;
     },
-    enabled: activeTab !== "list",
+    enabled: activeTab === "list",
     refetchInterval: (query) => {
       const rows = query.state.data ?? [];
       if (rows.some((item) => isActiveCampaignStatus(item.status))) return 3000;
