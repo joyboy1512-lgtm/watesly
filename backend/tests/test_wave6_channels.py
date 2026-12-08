@@ -60,11 +60,14 @@ def test_cross_channel_phone_normalize_helpers() -> None:
 def test_frontend_messenger_connect_and_badges() -> None:
     app = read("../frontend/src/App.tsx")
     inbox = read("../frontend/src/pages/InboxPage.tsx")
+    styles = read("../frontend/src/styles.css")
     channels = read("../frontend/src/pages/ChannelsPage.tsx")
     assert "MessengerConnectPage" in app
     assert "/messenger-connect" in app
     assert "messenger-accounts" in inbox
     assert "CHANNEL_TYPE_SHORT" in inbox
-    assert "inbox-channel-badge" in inbox
+    # List rows use WhatsAppBrandMark; badge class remains in shared styles.
+    assert "WhatsAppBrandMark" in inbox
+    assert ".inbox-channel-badge" in styles
     assert "messenger-connect" in channels
     assert "web-chat/channels" in channels

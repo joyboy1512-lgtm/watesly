@@ -29,17 +29,19 @@ def test_csat_get_endpoint_and_panel() -> None:
     csat = read("app/services/csat.py")
     routes = read("app/api/routes/conversations.py")
     page = read("../frontend/src/pages/InboxPage.tsx")
+    panel = read("../frontend/src/components/InboxCustomerPanel.tsx")
     assert "async def get_conversation_rating" in csat
     assert 'get("/{conversation_id}/csat")' in routes or "@router.get(\"/{conversation_id}/csat\")" in routes
     assert "conversation-csat" in page
-    assert "آخر تقييم" in page
+    assert "آخر تقييم" in panel
 
 
 def test_attachments_hub_in_customer_panel() -> None:
     page = read("../frontend/src/pages/InboxPage.tsx")
+    panel = read("../frontend/src/components/InboxCustomerPanel.tsx")
     styles = read("../frontend/src/styles.css")
     assert "conversationAttachments" in page
-    assert "<h4>المرفقات</h4>" in page
-    assert "inbox-attachments-strip" in page
-    assert "inbox-attachment-tile" in page
+    assert "<h4>المرفقات</h4>" in panel
+    assert "inbox-attachments-strip" in panel
+    assert "inbox-attachment-tile" in panel
     assert ".inbox-attachments-strip" in styles
