@@ -8,14 +8,14 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "8e6350f",
-    "git_commit_message": "Merge translate overlap fix into production-unified",
+    "git_commit": "743c89b",
+    "git_commit_message": "Inbox waiting newest + light lines + unread badge",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
     "frontend_version": "0.33.70",
     "live_assets": {
-      "js": "index-BbbGOwrh.js",
-      "css": "index-BIguhmJe.css"
+      "js": "index-fQ8d_-k7.js",
+      "css": "index-B0-6GzCK.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
@@ -28,6 +28,6 @@
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "8e6350f",
-  "notes": "Waiting list newest-first, light row dividers, unread badge, drop قالب chip"
+  "commit": "743c89b",
+  "notes": "Waiting newest-first, light dividers, unread badge, drop list قالب"
 }
