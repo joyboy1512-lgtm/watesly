@@ -2923,7 +2923,6 @@ export default function InboxPage() {
                   onClick={() => setWhisperMode(false)}
                 >
                   <strong>للعميل</strong>
-                  <span>واتساب ظاهر</span>
                 </button>
                 <button
                   type="button"
@@ -2937,7 +2936,6 @@ export default function InboxPage() {
                   }}
                 >
                   <strong>همس موظف</strong>
-                  <span>داخلي فقط</span>
                 </button>
               </div>
               <div
