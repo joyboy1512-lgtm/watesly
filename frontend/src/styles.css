@@ -2041,7 +2041,7 @@ select, input, textarea {
 .conversation-row {
   width: 100%;
   border: 0;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid #dfe5e9;
   background: #fff;
   color: var(--text);
   display: flex;
@@ -2149,9 +2149,9 @@ select, input, textarea {
   min-width: 44px;
 }
 .conversation-unread {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
   border-radius: 999px;
   display: grid;
   place-items: center;

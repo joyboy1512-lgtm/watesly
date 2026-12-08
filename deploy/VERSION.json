@@ -12,7 +12,7 @@
     "git_commit_message": "Inbox waiting newest + light lines + unread badge",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.70",
+    "frontend_version": "0.33.71",
     "live_assets": {
       "js": "index-fQ8d_-k7.js",
       "css": "index-B0-6GzCK.css"
@@ -21,7 +21,7 @@
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.70",
+    "frontend": "0.33.71",
     "platform_label": "v0.28"
   },
   "sources": {

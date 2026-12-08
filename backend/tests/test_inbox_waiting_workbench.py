@@ -31,6 +31,13 @@ def test_waiting_duration_helper_supports_days() -> None:
     assert "ي" in helpers
 
 
+def test_conversation_list_computes_unread_from_messages() -> None:
+    conversations = read("app/services/conversations.py")
+    assert "computed_unread" in conversations
+    assert "ConversationReadState.last_read_at" in conversations
+    assert "select(Conversation, Contact, Message, computed_unread)" in conversations
+
+
 def test_needs_reply_list_orders_newest_first() -> None:
     conversations = read("app/services/conversations.py")
     helpers = read("../frontend/src/lib/inboxHelpers.ts")
