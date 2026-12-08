@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import desc, exists, select
+from sqlalchemy import desc, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -148,9 +148,37 @@ async def list_conversations(
         .correlate(Conversation)
         .scalar_subquery()
     )
+    # The stored read-state counter is never incremented on inbound, so count
+    # inbound messages since this member last read (or since our last reply).
+    outbound_message = aliased(Message)
+    last_outbound_at = (
+        select(func.max(outbound_message.created_at))
+        .where(
+            outbound_message.conversation_id == Conversation.id,
+            outbound_message.direction == MessageDirection.OUTBOUND,
+        )
+        .correlate(Conversation)
+        .scalar_subquery()
+    )
+    unread_message = aliased(Message)
+    unread_since = func.coalesce(
+        ConversationReadState.last_read_at,
+        last_outbound_at,
+        datetime(1970, 1, 1, tzinfo=UTC),
+    )
+    computed_unread = (
+        select(func.count(unread_message.id))
+        .where(
+            unread_message.conversation_id == Conversation.id,
+            unread_message.direction == MessageDirection.INBOUND,
+            unread_message.created_at > unread_since,
+        )
+        .correlate(Conversation, ConversationReadState)
+        .scalar_subquery()
+    )
     now = datetime.now(UTC)
     query = (
-        select(Conversation, Contact, Message, ConversationReadState.unread_count)
+        select(Conversation, Contact, Message, computed_unread)
         .join(Contact, Contact.id == Conversation.contact_id)
         .outerjoin(Message, Message.id == latest_message_id)
         .outerjoin(
