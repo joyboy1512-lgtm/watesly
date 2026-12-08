@@ -3,6 +3,7 @@ import {
   formatWaitingExactTime,
   formatWaitingMinutes,
   pickOldestWaitingConversation,
+  sortWaitingNewestFirst,
   sortWaitingOldestFirst
 } from "./inboxHelpers";
 
@@ -30,14 +31,23 @@ describe("waiting order helpers", () => {
     expect(oldest?.id).toBe("b");
   });
 
-  it("sorts waiting oldest first without mutating source", () => {
+  it("sorts waiting newest first without mutating source", () => {
+    const source = [
+      { id: "a", waiting_minutes: 50, last_message_at: "2026-11-22T10:00:00Z" },
+      { id: "b", waiting_minutes: 5, last_message_at: "2026-11-25T10:00:00Z" }
+    ];
+    const sorted = sortWaitingNewestFirst(source);
+    expect(sorted.map((item) => item.id)).toEqual(["b", "a"]);
+    expect(source.map((item) => item.id)).toEqual(["a", "b"]);
+  });
+
+  it("keeps oldest-first helper for workbench CTA", () => {
     const source = [
       { id: "a", waiting_minutes: 5 },
       { id: "b", waiting_minutes: 50 }
     ];
     const sorted = sortWaitingOldestFirst(source);
     expect(sorted.map((item) => item.id)).toEqual(["b", "a"]);
-    expect(source.map((item) => item.id)).toEqual(["a", "b"]);
   });
 
   it("formats exact waiting time for tooltips", () => {

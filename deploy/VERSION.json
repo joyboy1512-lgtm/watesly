@@ -1,6 +1,6 @@
 {
   "product": "Watesly",
-  "updated_at": "2026-12-06",
+  "updated_at": "2026-12-08",
   "production": {
     "domain": "watesly.com",
     "api": "https://api.watesly.com",
@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "8e6350f",
-    "git_commit_message": "Merge translate overlap fix into production-unified",
+    "git_commit": "743c89b",
+    "git_commit_message": "Inbox waiting newest + light lines + unread badge",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.69",
+    "frontend_version": "0.33.74",
     "live_assets": {
-      "js": "index-BbbGOwrh.js",
-      "css": "index-BIguhmJe.css"
+      "js": "index-txaxdxQk.js",
+      "css": "index-DdWCQ7BG.css"
     },
     "server_backup": "/opt/watesly/backups/20261125-163029"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.69",
+    "frontend": "0.33.74",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "8e6350f",
-  "notes": "Fix mobile translate overlapping whisper tabs"
+  "commit": "743c89b",
+  "notes": "Waiting newest-first, light dividers, unread badge, drop list قالب"
 }
