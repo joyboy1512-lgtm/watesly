@@ -2908,7 +2908,8 @@ select, input, textarea {
 
   .app-content.app-content--inbox .inbox-send-mode-tabs {
     width: fit-content;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 4px;
   }
 
@@ -5601,8 +5602,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   padding: 0;
 }
 .inbox-send-mode-tabs {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
   width: fit-content;
   max-width: 100%;
@@ -5613,6 +5614,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   border: 1px solid transparent;
   border-radius: 999px;
   padding: 3px 9px;
+  min-width: 84px;
+  justify-content: center;
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
