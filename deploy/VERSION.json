@@ -21,7 +21,7 @@
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.74",
+    "frontend": "0.33.75",
     "platform_label": "v0.28"
   },
   "sources": {
