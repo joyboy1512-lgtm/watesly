@@ -268,11 +268,8 @@ async def list_conversations(
             (Conversation.assigned_membership_id == membership.id)
             | Conversation.collaborator_membership_ids.contains([str(membership.id)])
         )
-    # Waiting queue: oldest inbound needing a reply first; otherwise newest activity.
-    if needs_reply is True:
-        query = query.order_by(Conversation.last_message_at.asc().nulls_last())
-    else:
-        query = query.order_by(desc(Conversation.last_message_at))
+    # Waiting queue and default inbox: newest activity first (WhatsApp-style).
+    query = query.order_by(desc(Conversation.last_message_at).nulls_last())
     rows = list((await db.execute(query)).all())
     result = []
     for conversation, contact, message, unread in rows:

@@ -1,6 +1,6 @@
 {
   "product": "Watesly",
-  "updated_at": "2026-12-06",
+  "updated_at": "2026-12-08",
   "production": {
     "domain": "watesly.com",
     "api": "https://api.watesly.com",
@@ -12,7 +12,7 @@
     "git_commit_message": "Merge translate overlap fix into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.69",
+    "frontend_version": "0.33.70",
     "live_assets": {
       "js": "index-BbbGOwrh.js",
       "css": "index-BIguhmJe.css"
@@ -21,7 +21,7 @@
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.69",
+    "frontend": "0.33.70",
     "platform_label": "v0.28"
   },
   "sources": {
@@ -29,5 +29,5 @@
     "frontend": "frontend/package.json → version"
   },
   "commit": "8e6350f",
-  "notes": "Fix mobile translate overlapping whisper tabs"
+  "notes": "Waiting list newest-first, light row dividers, unread badge, drop قالب chip"
 }
