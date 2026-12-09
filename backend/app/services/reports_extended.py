@@ -25,9 +25,9 @@ from app.services.csat import csat_metrics
 
 
 def _pct_change(current: float | int, previous: float | int) -> float | None:
-    if previous == 0:
-        return None if current == 0 else 100.0
-    return round((current - previous) / previous * 100, 1)
+    from app.services.analytics_metrics import percent_change
+
+    return percent_change(current, previous)
 
 
 async def overview_enhanced(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:

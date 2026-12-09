@@ -6,6 +6,7 @@ export const analyticsUiAr = {
   period: "الفترة",
   days: "{{count}} يوم",
   timezone: "المنطقة الزمنية: {{tz}}",
+  filters: { channel: "القناة", team: "الفريق", member: "الموظف", from: "من", to: "إلى", all: "الكل" },
   updated: "آخر تحديث {{time}}",
   live: "الآن",
   caveat: "الارتباط بين رقمين ليس دليلاً على السبب. لا تُنشأ مجموعات ولا تُرسل حملات من هذه الصفحة.",
@@ -46,10 +47,12 @@ export const analyticsUiAr = {
     suggest: "اقتراح مجموعة",
     suggestBody: "يمكن لاحقاً إنشاء مجموعة للمتابعة من العملاء الخاملين، بعد مراجعة موافقتهم على الرسائل. هذه الصفحة لا تنشئ المجموعة.",
     openContacts: "فتح العملاء",
-    rfm: "تقسيم حداثة الشراء وتكراره وقيمته غير متاح: لا توجد مبيعات مسجّلة لكل عميل."
+    rfm: "لا مشتريات مسجّلة لجهات الاتصال في هذه الفترة، لذلك لا يُقسَّم العملاء حسب حداثة الشراء وتكراره وقيمته.",
+    rfmReady: "تقسيم من طلبات الكتالوج المسجّلة. هذا ليس تقديراً.",
+    segments: { champions: "عملاء متكررون حديثون", loyal: "متكررون", recent: "شراء حديث", one_time: "شراء واحد", at_risk: "لم يشتروا منذ فترة" }
   },
   campaigns: {
-    basis: "التحليل يستخدم نفس احتساب صفحة الحملات لهذه الفترة التقويمية. القائمة السفلية هي ما يعيده تقرير التحليلات القديم: أعلى 20 معدل قراءة، بما فيها الحملات الصغيرة، وليست ترتيباً للأفضل.",
+    basis: "أرقام التوصية من تقرير الحملات. القائمة السفلية كل حملات الفترة، والرسالة الفاشلة لا تُحسب ضمن المرسل.",
     sample: "الأقوى والأضعف مأخوذان من 20 حملة هي الأكثر قراءة و20 هي الأكثر فشلاً، بعد استبعاد ما أُرسل لأقل من {{min}} رسالة.",
     strongest: "أقوى الحملات في العيّنة",
     weakest: "أعلى الفشل في العيّنة",
@@ -70,7 +73,12 @@ export const analyticsUiAr = {
     summaryDelivery: "التسليم",
     summaryRead: "القراءة",
     summaryFailed: "الفشل",
-    different: "رقم التسليم في تقرير التحليلات القديم {{rate}}%. يختلف لأنه يعدّ الحالات بطريقة أخرى، لذلك لا يُستخدم في التوصية."
+    different: "رقم التسليم في القائمة السفلية {{rate}}%. إذا اختلف عن البطاقة، فالبطاقة هي تقرير الحملات.",
+    failures: "أسباب الفشل المسجّلة",
+    reasons: { unreachable: "غير قابل للوصول", invalid_phone: "رقم غير صالح", rate_limit: "حد الإرسال", opt_out: "رفض التسويق", template_policy: "القالب أو السياسة", other: "سبب آخر" },
+    returnTitle: "العائد",
+    returnBody: "قيمة الصفقات الرابحة المنسوبة للحملات {{won}}، ومشتريات الكتالوج المنسوبة {{purchases}}.",
+    noCost: "تكلفة الحملة غير مسجّلة، لذلك لا يُحسب العائد على التكلفة."
   },
   conversations: {
     heat: "متى تتحرك الرسائل؟",
@@ -80,12 +88,33 @@ export const analyticsUiAr = {
     peakDays: "أكثر الأيام",
     anomaly: "يوم خارج المعتاد",
     anomalyBody: "{{date}}: {{value}} رسالة صادرة، والمعتاد حوالي {{median}}. يوم واحد لا يصنع اتجاهاً.",
-    missing: "غير متاح من البيانات الحالية: الموضوعات، الشكاوى، الأسئلة المتكررة، إعادة الفتح، وتعدد التحويل. تحليل النبرة يحتاج محرك ذكاء اصطناعي ولم يُفعّل.",
+    missing: "الموضوعات والشكاوى والأسئلة من كلمات الرسائل الواردة، وليست حكماً من نموذج لغوي.",
+    reply: "معدل الرد",
+    replyBody: "{{rate}} من المحادثات التي أُرسل لها رد فيها رسالة من العميل أيضاً ({{replied}} من {{outbound}}).",
+    replyEmpty: "لا رسائل صادرة في الفترة، لذلك لا يُحسب معدل الرد.",
+    clicks: "نقرات الروابط المتتبَّعة",
+    clicksUnscoped: "نقرات الروابط ليست مربوطة بقناة أو موظف، لذلك يبقى الرقم على مستوى المساحة عند استخدام هذه الفلاتر.",
+    wait: "متوسط الانتظار لكل ساعة",
+    waitEmpty: "لا رد صادر مسجّل بعد رسالة واردة في هذه العيّنة.",
+    reopens: "إعادة فتح",
+    transfers: "تحويل بين موظفين",
+    topics: "الموضوعات",
+    complaints: "شكاوى",
+    questions: "أسئلة",
+    repeated: "أسئلة تكررت",
+    tone: "النبرة",
+    toneOff: "تحليل النبرة تقدير من المحرك المحلي، ويظهر عندما يكون المحرك مفعّلاً.",
+    toneOn: "تقدير من قاموس المحرك المحلي، وليس حكماً مؤكداً.",
+    emotions: { positive: "إيجابية", frustrated: "مستاءة", urgent: "مستعجلة", neutral: "محايدة" },
+    intents: { pricing: "الأسعار", shipping: "التوصيل", purchase: "الشراء", cancellation: "الإرجاع", question: "سؤال", billing: "الفوترة", support: "الدعم", faq: "أسئلة شائعة", sales: "المبيعات", general: "عام" },
     unanswered: "الردود المعلقة"
   },
   team: {
     title: "مقارنة الموظفين",
     quiet: "لا نشاط مسجّل للموظفين في هذه الفترة، لذلك لا تُقارن سرعتهم أو رضا عملائهم.",
+    teams: "الفرق",
+    unassigned: "بلا فريق",
+    members: "الأعضاء",
     csat: "توزيع تقييمات الرضا",
     agent: "الموظف",
     role: "الدور",
@@ -111,7 +140,11 @@ export const analyticsUiAr = {
     loss: { price: "السعر", no_reply: "لا رد", unavailable: "غير متوفر", competitor: "منافس", other: "أخرى", unspecified: "غير محدد" }
   },
   channels: {
-    hint: "حالة الرقم وجودته تشغيلية. لا توجد أرقام تسليم لكل رقم هنا، لذلك لا يُسمّى رقم بأنه الأكثر فعالية.",
+    hint: "التسليم أدناه من الرسائل الصادرة المسجّلة لكل رقم. الرقم الأعلى إرسالاً ليس بالضرورة الأكثر فعالية.",
+    sent: "مرسل",
+    delivered: "مُسلّم",
+    failed: "فشل",
+    delivery: "التسليم",
     number: "الرقم",
     name: "الاسم",
     status: "الحالة",
@@ -125,10 +158,13 @@ export const analyticsUiAr = {
     sources: "مصادر الإعلانات",
     links: "روابط التتبع",
     clicksCount: "{{count}} نقرة",
-    unavailable: "تتبّع نقرات الإعلانات لا يعمل حالياً في الخادم، لذلك لا تُعرض مصادر الإعلانات ولا تُقدَّر."
+    unavailable: "تعذّر تحميل تتبّع الإعلانات. أعد المحاولة."
   },
   ai: {
-    note: "استهلاك الذكاء الاصطناعي وتكلفته غير مسجّلين، لذلك لا يُعرضان ولا يُقدَّران.",
+    note: "عدد القرارات مسجّل. الرموز والتكلفة تظهر فقط عندما يعيدها مزود النموذج، ولا تُقدَّر.",
+    tokens: "رموز الإدخال / الإخراج",
+    cost: "التكلفة المسجّلة",
+    noCost: "لا تكلفة مالية مسجّلة في هذه الفترة.",
     decisions: "قرارات مسجّلة",
     auto: "ردود آلية",
     suggest: "اقتراحات",
@@ -146,9 +182,9 @@ export const analyticsUiAr = {
   },
   advisor: {
     server: "تنبيهات يولّدها النظام",
-    serverHint: "نص هذه التنبيهات يأتي من الخادم بالعربية فقط.",
-    unavailable: "ما لا يُحسب الآن",
-    gaps: "نبرة المحادثات وموضوعاتها، تقسيم العملاء حسب الشراء، معدل الرد والضغط على الروابط، تكلفة الحملات وعائدها، وأوقات الانتظار لكل ساعة."
+    serverHint: "النص يُترجم من رمز التنبيه. الأرقام تأتي من الخادم.",
+    unavailable: "ما لا يُحسب من البيانات الحالية",
+    gaps: "عائد الحملة يبقى بلا نسبة ما دامت تكلفتها غير مسجّلة على الحملة."
   },
   daysShort: ["أحد", "إث", "ثل", "أر", "خم", "جم", "سب"],
   findings: {
@@ -172,7 +208,18 @@ export const analyticsUiAr = {
     sendPeaks: { title: "الذروة تتبع وقت الإرسال", body: "أكثر الساعات: {{hours}}. الرسائل الصادرة {{share}}% من الحركة، فهذه أوقات إرسال لا تفضيل مؤكد للعملاء." },
     noDeals: { title: "لا صفقات لتحليل المبيعات", body: "لا صفقة مفتوحة ولا رابحة، لذلك لا تحويل ولا قيمة ولا توقع إيراد." },
     noAgentWork: { title: "لا نشاط للموظفين في الفترة", body: "لا محادثات مفتوحة أو مغلقة منسوبة، فلا تُقارن سرعة الموظفين أو رضا عملائهم." },
-    aiIdle: { title: "لا قرارات ذكاء اصطناعي مسجّلة", body: "التكلفة والاستهلاك غير مخزّنين، لذلك لا يُعرضان ولا يُقدَّران." }
+    aiIdle: { title: "لا قرارات ذكاء اصطناعي مسجّلة", body: "التكلفة تظهر فقط إذا أعادها مزود النموذج. لا يُقدَّر مبلغ." }
+  },
+  serverInsights: {
+    sla_slow: { title: "أول رد أبطأ من الهدف", message: "متوسط أول رد {{minutes}} دقيقة (الهدف {{target}} د)." },
+    sla_breach: { title: "محادثات تجاوزت SLA", message: "{{count}} محادثة مفتوحة تجاوزت وقت الرد المستهدف." },
+    csat_low: { title: "رضا العملاء منخفض", message: "متوسط CSAT {{score}} — راجع جودة الردود." },
+    campaign_delivery: { title: "معدل تسليم الحملات منخفض", message: "معدل التسليم {{rate}}% — تحقق من القوالب والأرقام." },
+    revenue_up: { title: "إيرادات في ارتفاع", message: "قيمة الصفقات الرابحة ارتفعت {{change}}% مقارنة بالفترة السابقة." },
+    revenue_down: { title: "إيرادات في انخفاض", message: "قيمة الصفقات الرابحة انخفضت {{change}}% — راجع pipeline." },
+    agent_slow: { title: "موظفون يحتاجون دعم", message: "أبطأ رد: {{names}}." },
+    top_agent: { title: "أفضل أداء", message: "{{name}} CSAT {{score}} — أعلى تقييم." },
+    all_good: { title: "الأداء مستقر", message: "لا توجد تنبيهات حرجة في هذه الفترة." }
   }
 };
 
@@ -184,6 +231,7 @@ export const analyticsUiEn: typeof analyticsUiAr = {
   period: "Period",
   days: "{{count}} days",
   timezone: "Time zone: {{tz}}",
+  filters: { channel: "Channel", team: "Team", member: "Agent", from: "From", to: "To", all: "All" },
   updated: "Updated {{time}}",
   live: "Right now",
   caveat: "A link between two numbers is not a cause. This page never creates a segment or sends a campaign.",
@@ -224,10 +272,12 @@ export const analyticsUiEn: typeof analyticsUiAr = {
     suggest: "Segment idea",
     suggestBody: "A follow-up segment of dormant contacts can be created later, after checking they agreed to receive messages. This page does not create it.",
     openContacts: "Open contacts",
-    rfm: "Recency, frequency and value segmentation is unavailable: there are no recorded purchases per contact."
+    rfm: "No purchases are recorded for contacts in this period, so recency, frequency and value are not segmented.",
+    rfmReady: "Segments come from recorded catalog orders. This is not an estimate.",
+    segments: { champions: "Recent repeat buyers", loyal: "Repeat buyers", recent: "Recent purchase", one_time: "One purchase", at_risk: "No purchase for a while" }
   },
   campaigns: {
-    basis: "This analysis uses the same counting as the Campaigns page for this calendar period. The table below is the legacy analytics report: the 20 highest read rates, including tiny campaigns. It is not a ranking of the best.",
+    basis: "Recommendations use the campaigns report. The table lists every campaign in the period, and a failed message is not counted as sent.",
     sample: "Strongest and weakest come from the 20 most-read and 20 most-failed campaigns, after excluding anything sent fewer than {{min}} times.",
     strongest: "Strongest in the sample",
     weakest: "Highest failure in the sample",
@@ -248,7 +298,12 @@ export const analyticsUiEn: typeof analyticsUiAr = {
     summaryDelivery: "Delivery",
     summaryRead: "Read",
     summaryFailed: "Failed",
-    different: "The legacy analytics report shows {{rate}}% delivery. It counts statuses differently, so it is not used for the recommendation."
+    different: "The table below shows {{rate}}% delivery. When it differs from the card, the card is the campaigns report.",
+    failures: "Recorded failure reasons",
+    reasons: { unreachable: "Unreachable", invalid_phone: "Invalid number", rate_limit: "Send limit", opt_out: "Marketing opt-out", template_policy: "Template or policy", other: "Other" },
+    returnTitle: "Return",
+    returnBody: "Won deals attributed to campaigns: {{won}}. Catalog purchases attributed to campaigns: {{purchases}}.",
+    noCost: "Campaign cost is not recorded, so return on cost is not calculated."
   },
   conversations: {
     heat: "When do messages move?",
@@ -258,12 +313,33 @@ export const analyticsUiEn: typeof analyticsUiAr = {
     peakDays: "Busiest days",
     anomaly: "A day outside the usual",
     anomalyBody: "{{date}}: {{value}} outbound messages, against about {{median}}. One day is not a trend.",
-    missing: "Not available from current data: topics, complaints, repeated questions, reopens and repeated transfers. Tone analysis needs an AI engine and is not enabled.",
+    missing: "Topics, complaints and questions come from keywords in inbound messages. They are not a language-model judgement.",
+    reply: "Reply rate",
+    replyBody: "{{rate}} of conversations that received an outbound message also have a customer message ({{replied}} of {{outbound}}).",
+    replyEmpty: "There are no outbound messages in the period, so the reply rate is not calculated.",
+    clicks: "Tracked link clicks",
+    clicksUnscoped: "Link clicks are not tied to a channel or agent, so this number stays account-wide when those filters are on.",
+    wait: "Average wait by hour",
+    waitEmpty: "No outbound reply was recorded after an inbound message in this sample.",
+    reopens: "Reopened",
+    transfers: "Transfers between agents",
+    topics: "Topics",
+    complaints: "Complaints",
+    questions: "Questions",
+    repeated: "Repeated questions",
+    tone: "Tone",
+    toneOff: "Tone is an estimate from the local engine, and it is shown when that engine is on.",
+    toneOn: "An estimate from the local engine lexicon, not a confirmed judgement.",
+    emotions: { positive: "Positive", frustrated: "Frustrated", urgent: "Urgent", neutral: "Neutral" },
+    intents: { pricing: "Pricing", shipping: "Delivery", purchase: "Purchase", cancellation: "Returns", question: "Question", billing: "Billing", support: "Support", faq: "FAQ", sales: "Sales", general: "General" },
     unanswered: "Still unanswered"
   },
   team: {
     title: "Comparing agents",
     quiet: "No agent activity was recorded in this period, so speed and satisfaction are not compared.",
+    teams: "Teams",
+    unassigned: "No team",
+    members: "Members",
     csat: "Satisfaction ratings",
     agent: "Agent",
     role: "Role",
@@ -289,7 +365,11 @@ export const analyticsUiEn: typeof analyticsUiAr = {
     loss: { price: "Price", no_reply: "No reply", unavailable: "Unavailable", competitor: "Competitor", other: "Other", unspecified: "Unspecified" }
   },
   channels: {
-    hint: "Number status and quality are operational. Delivery is not available per number here, so no number is called the most effective.",
+    hint: "Delivery below is from outbound messages recorded on each number. The number with the most sends is not necessarily the most effective.",
+    sent: "Sent",
+    delivered: "Delivered",
+    failed: "Failed",
+    delivery: "Delivery",
     number: "Number",
     name: "Name",
     status: "Status",
@@ -306,7 +386,10 @@ export const analyticsUiEn: typeof analyticsUiAr = {
     unavailable: "Ad click tracking is not working on the server right now, so sources are not shown and not estimated."
   },
   ai: {
-    note: "AI usage and cost are not recorded, so they are neither shown nor estimated.",
+    note: "Decision counts are recorded. Tokens and cost appear only when the model provider returns them. They are not estimated.",
+    tokens: "Input / output tokens",
+    cost: "Recorded cost",
+    noCost: "No money cost was recorded in this period.",
     decisions: "Recorded decisions",
     auto: "Automatic replies",
     suggest: "Suggestions",
@@ -324,9 +407,9 @@ export const analyticsUiEn: typeof analyticsUiAr = {
   },
   advisor: {
     server: "Notices generated by the system",
-    serverHint: "The text of these notices comes from the server in Arabic only.",
-    unavailable: "Not calculated",
-    gaps: "Conversation tone and topics, purchase-based customer segments, reply and link-click rates, campaign cost and return, and waiting time by hour."
+    serverHint: "The text is translated from the notice code. The numbers come from the server.",
+    unavailable: "Not calculated from the current data",
+    gaps: "Campaign return has no ratio while campaign cost is not stored on the campaign."
   },
   daysShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
   findings: {
@@ -350,6 +433,17 @@ export const analyticsUiEn: typeof analyticsUiAr = {
     sendPeaks: { title: "The peak follows send time", body: "Busiest hours: {{hours}}. Outbound messages are {{share}}% of traffic, so these are send times, not a confirmed customer preference." },
     noDeals: { title: "No deals to analyse", body: "There is no open or won deal, so conversion, value and a revenue forecast are not calculated." },
     noAgentWork: { title: "No agent activity in the period", body: "No open or closed conversations are assigned, so agent speed and satisfaction are not compared." },
-    aiIdle: { title: "No AI decisions were recorded", body: "Cost and usage are not stored, so they are neither shown nor estimated." }
+    aiIdle: { title: "No AI decisions were recorded", body: "Cost is shown only when the model provider returns it. No amount is estimated." }
+  },
+  serverInsights: {
+    sla_slow: { title: "First reply is slower than the target", message: "Average first reply is {{minutes}} minutes (target {{target}})." },
+    sla_breach: { title: "Conversations are past SLA", message: "{{count}} open conversations passed the target reply time." },
+    csat_low: { title: "Customer satisfaction is low", message: "Average CSAT is {{score}}. Review reply quality." },
+    campaign_delivery: { title: "Campaign delivery is low", message: "Delivery is {{rate}}%. Check templates and numbers." },
+    revenue_up: { title: "Won value is up", message: "Won deal value rose {{change}}% from the previous period." },
+    revenue_down: { title: "Won value is down", message: "Won deal value fell {{change}}%. Review the pipeline." },
+    agent_slow: { title: "Agents who need support", message: "Slowest replies: {{names}}." },
+    top_agent: { title: "Strongest recorded score", message: "{{name}} CSAT {{score}}, the highest score." },
+    all_good: { title: "Performance is steady", message: "There are no critical notices in this period." }
   }
 };
