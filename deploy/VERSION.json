@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "ca6e1b5",
-    "git_commit_message": "Merge analytics intelligence into production-unified (#248)",
+    "git_commit": "5c1e7ff",
+    "git_commit_message": "Merge automations UI into production-unified (#249)",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.78",
+    "frontend_version": "0.33.79",
     "live_assets": {
-      "js": "index-DN8VnGun.js",
-      "css": "index-BgLXFQOv.css"
+      "js": "index-DYIBl8KH.js",
+      "css": "index-EYQiWO3S.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.78",
+    "frontend": "0.33.79",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "ca6e1b5",
-  "notes": "Analytics analysis layer: what changed, possible factors, and ranked actions. No new backend."
+  "commit": "5c1e7ff",
+  "notes": "Automations UI: event, conditions, actions, and run log on the Campaigns design. No API change."
 }
