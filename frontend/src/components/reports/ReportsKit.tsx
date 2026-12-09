@@ -318,7 +318,17 @@ export function Donut({ slices, centerLabel, emptyLabel }: { slices: DonutSlice[
 
 export type SeriesDef = { key: string; label: string; color: string };
 
-export function ActivityChart({ points, series, emptyLabel }: { points: Record<string, number | string>[]; series: SeriesDef[]; emptyLabel: string }) {
+export function ActivityChart({
+  points,
+  series,
+  emptyLabel,
+  onSelectDate
+}: {
+  points: Record<string, number | string>[];
+  series: SeriesDef[];
+  emptyLabel: string;
+  onSelectDate?: (date: string) => void;
+}) {
   const { i18n: i18nInstance } = useTranslation();
   const rtl = i18nInstance.language !== "en";
   const [hidden, setHidden] = useState<string[]>([]);
@@ -343,7 +353,13 @@ export function ActivityChart({ points, series, emptyLabel }: { points: Record<s
       <div className="cmp-area rp-area">
         {!hasData && <p className="cmp-chart-empty">{emptyLabel}</p>}
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <AreaChart
+            data={points}
+            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+            onClick={(state) => {
+              if (onSelectDate && state?.activeLabel) onSelectDate(String(state.activeLabel));
+            }}
+          >
             <defs>
               {series.map((item) => (
                 <linearGradient key={item.key} id={`rp-grad-${item.key}`} x1="0" y1="0" x2="0" y2="1">

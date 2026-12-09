@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -111,6 +111,104 @@ async def get_reports_overview(
 ):
     scope = await _report_scope(db, context, days, filters)
     return await overview_enhanced(db, account_id=context.account_id, days=days, scope=scope)
+
+
+@router.get("/flow/summary")
+async def get_flow_summary(
+    days: int = Query(30, ge=1, le=365),
+    tz: str | None = None,
+    filters: dict = Depends(report_filters),
+    context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.report_flow import flow_summary
+
+    scope = await _report_scope(db, context, days, filters)
+    return await flow_summary(db, account_id=context.account_id, scope=scope, tz_name=tz)
+
+
+@router.get("/flow/daily")
+async def get_flow_daily(
+    days: int = Query(30, ge=1, le=365),
+    tz: str | None = None,
+    filters: dict = Depends(report_filters),
+    context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.report_flow import flow_daily
+
+    scope = await _report_scope(db, context, days, filters)
+    return await flow_daily(db, account_id=context.account_id, scope=scope, tz_name=tz)
+
+
+@router.get("/flow/heatmap")
+async def get_flow_heatmap(
+    days: int = Query(30, ge=1, le=365),
+    tz: str | None = None,
+    metric: str = Query("volume"),
+    filters: dict = Depends(report_filters),
+    context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.report_flow import flow_heatmap
+
+    scope = await _report_scope(db, context, days, filters)
+    return await flow_heatmap(db, account_id=context.account_id, scope=scope, tz_name=tz, metric=metric)
+
+
+@router.get("/flow/records")
+async def get_flow_records(
+    kind: str,
+    days: int = Query(30, ge=1, le=365),
+    tz: str | None = None,
+    on: date | None = None,
+    dow: int | None = Query(None, ge=0, le=6),
+    hour: int | None = Query(None, ge=0, le=23),
+    filters: dict = Depends(report_filters),
+    context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.report_flow import flow_records
+
+    scope = await _report_scope(db, context, days, filters)
+    try:
+        return await flow_records(
+            db,
+            account_id=context.account_id,
+            scope=scope,
+            tz_name=tz,
+            kind=kind,
+            on_date=on,
+            dow=dow,
+            hour=hour,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/flow/campaign")
+async def get_campaign_flow(
+    days: int = Query(30, ge=1, le=365),
+    campaign_id: UUID | None = None,
+    whatsapp_account_id: UUID | None = None,
+    filters: dict = Depends(report_filters),
+    context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.report_flow import campaign_flow
+
+    scope = await _report_scope(db, context, days, filters)
+    try:
+        return await campaign_flow(
+            db,
+            account_id=context.account_id,
+            scope=scope,
+            campaign_id=campaign_id,
+            whatsapp_account_id=whatsapp_account_id,
+        )
+    except ValueError as exc:
+        code = 404 if str(exc) in {"CAMPAIGN_NOT_FOUND", "CHANNEL_NOT_FOUND"} else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 
 @router.get("/customers")

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { formatApiError } from "../../lib/api";
 import { percentChange, previousRange, resolveRange, rollingPresetForDays, type ReportFilters } from "../../lib/reportsHelpers";
 import { toastStore } from "../../stores/toast";
@@ -12,8 +12,8 @@ import { CIcon } from "../campaigns/CampaignIcons";
 import CampaignKpiCards from "../campaigns/CampaignKpiCards";
 import type { CampaignActionId } from "../campaigns/campaignActions";
 import { STATUS_META, formatDate, formatNumber, formatRate, statusLabel } from "../campaigns/campaignUi";
-import { Card, Delta, ErrorState, Kpi, KpiGrid, Note, StatList, formatPercent, type Column, DataTable } from "./ReportsKit";
-import { useReport, type ViewProps } from "./reportsData";
+import { Card, DataTable, Delta, ErrorState, Kpi, KpiGrid, Note, StatList, formatPercent, type Column } from "./ReportsKit";
+import { scopeParams, useReport, type ViewProps } from "./reportsData";
 
 type ParamValue = string | number | string[] | undefined;
 
@@ -30,9 +30,71 @@ export function campaignParams(filters: ReportFilters, timeZone: string, range =
 const PAGE_SIZE = 10;
 const READ_ONLY = { canCreate: false, canApprove: false };
 
-export function CampaignResultsView({ filters, timeZone, patchFilters, onTimeZone }: ViewProps & { patchFilters: (patch: Partial<ReportFilters>) => void }) {
+type FlowStep = { key: string; count: number | null; rate: number | null; basis: string; available: boolean };
+type CampaignFlow = {
+  name: string | null;
+  campaigns: number;
+  deals_won: number;
+  steps: FlowStep[];
+  similar: { id: string; name: string; sent: number; delivery_rate: number | null; read_rate: number | null }[];
+  similar_reason: string | null;
+};
+
+function analyzeHref(id: string, range: { from: string | null; to: string | null }, channelId?: string | null) {
+  const params = new URLSearchParams({ tab: "campaigns", campaign: id, focus: "read" });
+  if (range.from) params.set("from", range.from);
+  if (range.to) params.set("to", range.to);
+  if (channelId) params.set("channel", channelId);
+  return `/analytics?${params.toString()}`;
+}
+
+function CampaignPath({ flow, loading }: { flow?: CampaignFlow; loading: boolean }) {
+  const { t } = useTranslation();
+  const f = (key: string, opts?: Record<string, unknown>) => t(`reportsUi.flow.${key}`, opts);
+  if (loading) return <div className="cmp-skel cmp-skel-line" />;
+  if (!flow) return null;
+  return (
+    <Card title={flow.name ? f("campaignOne", { name: flow.name }) : f("campaignFunnel")}>
+      <ol className="rp-funnel">
+        {flow.steps.map((step) => (
+          <li key={step.key}>
+            <div>
+              <strong>{f(`steps.${step.key}`)}</strong>
+              <small>{f(`bases.${step.basis}`)}</small>
+            </div>
+            <div>
+              {step.available ? <strong>{formatNumber(step.count)}</strong> : <strong>{f("unavailable")}</strong>}
+              {step.rate != null && <small>{formatRate(step.rate)}</small>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="rp-muted">{f("wonDeals", { count: flow.deals_won })}</p>
+      {flow.similar.length > 0 ? (
+        <>
+          <p className="rp-muted">{f("similarBasis")}</p>
+          <ul className="rp-funnel">
+            {flow.similar.map((item) => (
+              <li key={item.id}>
+                <span>{item.name}</span>
+                <small>
+                  {formatNumber(item.sent)} · {formatRate(item.read_rate)}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : flow.similar_reason ? (
+        <Note>{f("similarMissing")}</Note>
+      ) : null}
+    </Card>
+  );
+}
+
+export function CampaignResultsView({ days, filters, timeZone, patchFilters, onTimeZone }: ViewProps & { patchFilters: (patch: Partial<ReportFilters>) => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const c = (key: string, opts?: Record<string, unknown>) => t(`reportsUi.campaigns.${key}`, opts);
   const range = useMemo(() => resolveRange(filters, timeZone), [filters, timeZone]);
   const base = useMemo(() => campaignParams(filters, timeZone, range), [filters, timeZone, range]);
@@ -50,6 +112,10 @@ export function CampaignResultsView({ filters, timeZone, patchFilters, onTimeZon
   const [sort, setSort] = useState<SortField>("created_at");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [drawer, setDrawer] = useState<{ id: string; tab: DrawerTab } | null>(null);
+  const requestedCampaign = searchParams.get("campaign");
+  useEffect(() => {
+    if (requestedCampaign) setDrawer({ id: requestedCampaign, tab: "overview" });
+  }, [requestedCampaign]);
 
   useEffect(() => setPage(1), [base, sort, order]);
 
@@ -107,6 +173,15 @@ export function CampaignResultsView({ filters, timeZone, patchFilters, onTimeZon
     </th>
   );
 
+  const storyParams = useMemo(
+    () => ({
+      ...scopeParams({ ...filters, preset: "custom", dateFrom: range.from ?? "", dateTo: range.to ?? "", channelId: "", teamId: "", memberId: "" }, days, timeZone),
+      ...(filters.channelId ? { whatsapp_account_id: filters.channelId } : {}),
+      ...(drawer ? { campaign_id: drawer.id } : {})
+    }),
+    [filters, range.from, range.to, days, timeZone, drawer]
+  );
+  const story = useReport<CampaignFlow>("/reports/flow/campaign", storyParams);
   const cur = summary.data;
   const old = previous.data;
   const comparison = filters.compare && prev && (
@@ -155,6 +230,7 @@ export function CampaignResultsView({ filters, timeZone, patchFilters, onTimeZon
         onShowAll={() => patchFilters({ campaignStatus: "" })}
       />
       <Note>{c("basis")}</Note>
+      <CampaignPath flow={story.data} loading={story.isLoading} />
       {comparison}
       <div className="cmp-analytics-grid">
         <CampaignStatusChart
@@ -243,7 +319,13 @@ export function CampaignResultsView({ filters, timeZone, patchFilters, onTimeZon
                       <td className="is-num" data-label={c("deliveryRate")}>{formatRate(row.metrics.delivery_rate)}</td>
                       <td className="is-num" data-label={c("readRate")}>{formatRate(row.metrics.read_rate)}</td>
                       <td className="rp-col-open" aria-label={t("reportsUi.table.open")}>
-                        <CIcon name="chevronLeft" size={15} className="cmp-flip-ltr" />
+                        <Link
+                          to={analyzeHref(row.id, range, row.channel.id)}
+                          className="cmp-link-button"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {t("reportsUi.flow.analyzeCampaign")}
+                        </Link>
                       </td>
                     </tr>
                   ))}
