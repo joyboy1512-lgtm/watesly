@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Eight channel catalog
+
+| Item | Value |
+|------|-------|
+| Commit | `9a26ad9` (PR #260) |
+| Alembic | `0082_messaging_accounts` |
+| Frontend | `0.33.90` |
+| Live assets | `index-C8uEpTdF.js`, `index-eNSBnQ8N.css` |
+| Rollback | redeploy `c189d22` (0.33.89); the new table can stay |
+
 ### Production snapshot (2026-12-09) — Channel catalog stage
 
 | Item | Value |
