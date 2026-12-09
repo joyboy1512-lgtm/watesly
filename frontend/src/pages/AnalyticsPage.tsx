@@ -1,519 +1,426 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis
-} from "recharts";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import {
+  type AgentRow,
   type AnalyticsInsight,
   type AnalyticsOverview,
-  type AnalyticsTab,
-  type AgentRow,
   type CampaignAnalytics,
   type CustomerFunnel,
   type RevenueAnalytics,
-  type TimeSeriesPoint,
-  DAY_LABELS,
-  STAGE_LABELS,
-  changeClass,
-  downloadAnalyticsExport,
-  formatChange
+  type TimeSeriesPoint
 } from "../lib/analyticsHelpers";
-import { type CtwaDashboard } from "../lib/growthFeatures";
-import { formatDeliveryRate, formatReadRate } from "../lib/campaignHelpers";
+import {
+  buildAdvisor,
+  completedDays,
+  dailyAnomalies,
+  forecastVolume,
+  funnelConversions,
+  heatmapPeak,
+  peakWindows,
+  periodChanges,
+  rankCampaigns,
+  shiftHeatmap,
+  zoneOffsetHours,
+  type CampaignSample,
+  type Finding
+} from "../lib/analyticsEngine";
+import { todayIn } from "../lib/reportsHelpers";
+import type { CtwaDashboard } from "../lib/growthFeatures";
+import { campaignAnalyticsApi, campaignKeys, type CampaignRow } from "../components/campaigns/campaignAnalytics";
+import { CIcon, type CampaignIconName } from "../components/campaigns/CampaignIcons";
+import { formatTime } from "../components/campaigns/campaignUi";
+import {
+  AdvisorView,
+  AiAnalyticsView,
+  CampaignsView,
+  ChannelsView,
+  ConversationsView,
+  CustomersView,
+  ForecastView,
+  GrowthView,
+  OverviewView,
+  SalesView,
+  TeamView
+} from "../components/analytics/AnalyticsViews";
+import { Drawer, ExportMenu, Note } from "../components/reports/ReportsKit";
+import type { WhatsappReport } from "../components/reports/reportsData";
+import "../components/campaigns/campaigns.css";
+import "../components/reports/reports.css";
+import "../components/analytics/analytics.css";
 
-const tabs: { id: AnalyticsTab; labelKey: string }[] = [
-  { id: "live", labelKey: "analytics.tabLive" },
-  { id: "team", labelKey: "analytics.tabTeam" },
-  { id: "customers", labelKey: "analytics.tabCustomers" },
-  { id: "revenue", labelKey: "analytics.tabRevenue" },
-  { id: "insights", labelKey: "analytics.tabInsights" },
-  { id: "growth", labelKey: "analytics.tabGrowth" }
+const DEFAULT_TZ = "Asia/Kuwait";
+const PERIODS = [7, 30, 90];
+
+type TabId = "overview" | "customers" | "campaigns" | "service" | "sales" | "channels" | "advisor";
+type ViewId = "conversations" | "team" | "channels" | "growth" | "ai" | "actions" | "forecast";
+
+const TABS: { id: TabId; icon: CampaignIconName; views: ViewId[] }[] = [
+  { id: "overview", icon: "report", views: [] },
+  { id: "customers", icon: "users", views: [] },
+  { id: "campaigns", icon: "megaphone", views: [] },
+  { id: "service", icon: "reply", views: ["conversations", "team"] },
+  { id: "sales", icon: "cart", views: [] },
+  { id: "channels", icon: "send", views: ["channels", "growth", "ai"] },
+  { id: "advisor", icon: "layers", views: ["actions", "forecast"] }
 ];
 
-function PeriodSelect({ days, onChange }: { days: number; onChange: (value: number) => void }) {
-  return (
-    <label className="field-label analytics-period">
-      <span>الفترة</span>
-      <select value={days} onChange={(e) => onChange(Number(e.target.value))}>
-        <option value={7}>7 أيام</option>
-        <option value={30}>30 يوم</option>
-        <option value={90}>90 يوم</option>
-      </select>
-    </label>
-  );
+/** Old `?tab=` values keep opening the screen they used to. */
+const LEGACY: Record<string, { tab: TabId; view?: ViewId }> = {
+  live: { tab: "overview" },
+  team: { tab: "service", view: "team" },
+  customers: { tab: "customers" },
+  revenue: { tab: "sales" },
+  insights: { tab: "advisor", view: "actions" },
+  growth: { tab: "channels", view: "growth" }
+};
+
+type Engagement = { summary: { two_way_engaged: number; waiting_team_reply: number; waiting_customer_reply: number; no_interaction: number } };
+type Inactivity = { summary: { dormant: number; never_messaged: number; total_inactive: number } };
+type FollowUps = { overdue: number; unassigned: number; loss_reasons: Record<string, number>; lost_total: number };
+type AiMetrics = { total: number; auto_reply_count: number; suggest_count: number; fail_count: number };
+type Automations = { summary: { total_runs: number; success_rate: number | null } };
+
+function sampleOf(row: CampaignRow): CampaignSample {
+  const sent = row.metrics.sent;
+  return {
+    id: row.id,
+    name: row.name,
+    sent,
+    readRate: row.metrics.read_rate,
+    failed: row.metrics.failed,
+    failRate: sent > 0 ? Math.round((row.metrics.failed / sent) * 1000) / 10 : null
+  };
 }
 
-function KpiCard({
-  label,
-  value,
-  change,
-  href
-}: {
-  label: string;
-  value: string | number;
-  change?: number | null;
-  href?: string;
-}) {
-  const body = (
-    <article className="brand-stat-card analytics-kpi">
-      <span className="brand-stat-label">{label}</span>
-      <strong className="brand-stat-value">{value}</strong>
-      {change != null && (
-        <em className={`brand-stat-meta ${changeClass(change)}`}>{formatChange(change)} vs السابق</em>
-      )}
-    </article>
-  );
-  return href ? <Link to={href} className="analytics-kpi-link">{body}</Link> : body;
-}
-
-function Heatmap({
-  matrix,
-  peak,
-  selected,
-  onSelect
-}: {
-  matrix: number[][];
-  peak: number;
-  selected: { dow: number; hour: number } | null;
-  onSelect: (dow: number, hour: number, count: number) => void;
-}) {
-  return (
-    <div className="analytics-heatmap">
-      <div className="analytics-heatmap-hours">
-        <span />
-        {Array.from({ length: 24 }, (_, hour) => (
-          <span key={hour}>{hour}</span>
-        ))}
-      </div>
-      {matrix.map((row, dow) => (
-        <div key={dow} className="analytics-heatmap-row">
-          <span className="analytics-heatmap-day">{DAY_LABELS.current[dow]}</span>
-          {row.map((count, hour) => {
-            const intensity = peak > 0 ? count / peak : 0;
-            const isSelected = selected?.dow === dow && selected?.hour === hour;
-            return (
-              <button
-                type="button"
-                key={`${dow}-${hour}`}
-                className={`analytics-heatmap-cell ${isSelected ? "active" : ""}`}
-                style={{ background: `rgba(18, 140, 126, ${0.08 + intensity * 0.85})` }}
-                title={`${DAY_LABELS.current[dow]} ${hour}:00 — ${count} رسالة`}
-                onClick={() => onSelect(dow, hour, count)}
-              />
-            );
-          })}
-        </div>
-      ))}
-    </div>
-  );
+function iso(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 export default function AnalyticsPage() {
-  const { t } = useTranslation();
-  const [searchParams] = useSearchParams();
-  const initialTab = searchParams.get("tab");
-  const [tab, setTab] = useState<AnalyticsTab>(
-    tabs.some((item) => item.id === initialTab) ? (initialTab as AnalyticsTab) : "live"
-  );
-  const [days, setDays] = useState(30);
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [timeZone, setTimeZone] = useState(DEFAULT_TZ);
+  const [selected, setSelected] = useState<Finding | null>(null);
   const [heatCell, setHeatCell] = useState<{ dow: number; hour: number; count: number } | null>(null);
 
+  const requested = searchParams.get("tab");
+  const legacy = requested ? LEGACY[requested] : undefined;
+  const tab = TABS.find((item) => item.id === (legacy?.tab ?? requested)) ?? TABS[0];
+  const requestedView = legacy?.view ?? searchParams.get("view");
+  const view = tab.views.find((item) => item === requestedView) ?? tab.views[0];
+  const daysParam = Number(searchParams.get("days"));
+  const days = PERIODS.includes(daysParam) ? daysParam : 30;
+
   useEffect(() => {
-    if (initialTab && tabs.some((item) => item.id === initialTab)) {
-      setTab(initialTab as AnalyticsTab);
+    const next = new URLSearchParams(searchParams);
+    let changed = false;
+    if (next.get("tab") !== tab.id) {
+      next.set("tab", tab.id);
+      changed = true;
     }
-  }, [initialTab]);
+    if (view && next.get("view") !== view) {
+      next.set("view", view);
+      changed = true;
+    }
+    if (!view && next.has("view")) {
+      next.delete("view");
+      changed = true;
+    }
+    if (!PERIODS.includes(daysParam) && next.has("days")) {
+      next.delete("days");
+      changed = true;
+    }
+    if (changed) setSearchParams(next, { replace: true });
+  }, [daysParam, searchParams, setSearchParams, tab.id, view]);
+
+  const go = (nextTab: TabId, nextView?: ViewId, nextDays = days) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", nextTab);
+    if (nextView) next.set("view", nextView);
+    else next.delete("view");
+    if (nextDays === 30) next.delete("days");
+    else next.set("days", String(nextDays));
+    setSearchParams(next);
+  };
+
+  const range = useMemo(() => {
+    const today = todayIn(timeZone);
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1));
+    return { from: iso(start), to: iso(today) };
+  }, [days, timeZone]);
+  const campaignBase = useMemo(() => ({ archive: "active" as const, date_from: range.from, date_to: range.to }), [range]);
+
+  const query = { staleTime: 60_000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, retry: (count: number, error: unknown) => (error as { response?: { status?: number } })?.response?.status !== 403 && count < 1 };
 
   const overview = useQuery({
     queryKey: ["analytics-overview", days],
-    queryFn: async () => (await api.get<AnalyticsOverview>("/platform/analytics/overview", { params: { days } })).data,
-    refetchInterval: tab === "live" ? 15000 : false
+    queryFn: async ({ signal }) => (await api.get<AnalyticsOverview>("/platform/analytics/overview", { params: { days }, signal })).data,
+    ...query,
+    refetchInterval: tab.id === "overview" ? 15_000 : false
   });
-  const timeSeries = useQuery({
+  const series = useQuery({
     queryKey: ["analytics-time-series", days],
-    queryFn: async () => (await api.get<{ series: TimeSeriesPoint[] }>("/platform/analytics/time-series", { params: { days } })).data,
-    enabled: tab === "live"
+    queryFn: async ({ signal }) => (await api.get<{ series: TimeSeriesPoint[] }>("/platform/analytics/time-series", { params: { days }, signal })).data,
+    ...query
   });
   const heatmap = useQuery({
     queryKey: ["analytics-heatmap", days],
-    queryFn: async () => (await api.get<{ matrix: number[][]; peak: number }>("/platform/analytics/heatmap", { params: { days } })).data,
-    enabled: tab === "live"
-  });
-  const agents = useQuery({
-    queryKey: ["analytics-agents", days],
-    queryFn: async () => (await api.get<AgentRow[]>("/platform/analytics/agents", { params: { days } })).data,
-    enabled: tab === "team"
+    queryFn: async ({ signal }) => (await api.get<{ matrix: number[][]; peak: number }>("/platform/analytics/heatmap", { params: { days }, signal })).data,
+    ...query
   });
   const funnel = useQuery({
     queryKey: ["analytics-funnel", days],
-    queryFn: async () => (await api.get<CustomerFunnel>("/platform/analytics/customer-funnel", { params: { days } })).data,
-    enabled: tab === "customers"
+    queryFn: async ({ signal }) => (await api.get<CustomerFunnel & { total_contacts?: number }>("/platform/analytics/customer-funnel", { params: { days }, signal })).data,
+    ...query
   });
-  const campaigns = useQuery({
+  const platformCampaigns = useQuery({
     queryKey: ["analytics-campaigns", days],
-    queryFn: async () => (await api.get<CampaignAnalytics>("/platform/analytics/campaigns", { params: { days } })).data,
-    enabled: tab === "customers"
+    queryFn: async ({ signal }) => (await api.get<CampaignAnalytics>("/platform/analytics/campaigns", { params: { days }, signal })).data,
+    ...query
+  });
+  const agents = useQuery({
+    queryKey: ["analytics-agents", days],
+    queryFn: async ({ signal }) => (await api.get<AgentRow[]>("/platform/analytics/agents", { params: { days }, signal })).data,
+    ...query
   });
   const revenue = useQuery({
     queryKey: ["analytics-revenue", days],
-    queryFn: async () => (await api.get<RevenueAnalytics>("/platform/analytics/revenue", { params: { days } })).data,
-    enabled: tab === "revenue"
+    queryFn: async ({ signal }) => (await api.get<RevenueAnalytics>("/platform/analytics/revenue", { params: { days }, signal })).data,
+    ...query
   });
   const insights = useQuery({
     queryKey: ["analytics-insights", days],
-    queryFn: async () => (await api.get<{ insights: AnalyticsInsight[] }>("/platform/analytics/insights", { params: { days } })).data,
-    enabled: tab === "insights"
+    queryFn: async ({ signal }) => (await api.get<{ insights: AnalyticsInsight[] }>("/platform/analytics/insights", { params: { days }, signal })).data,
+    enabled: tab.id === "advisor",
+    ...query
   });
-  const ctwaDashboard = useQuery({
+  const ctwa = useQuery({
     queryKey: ["ctwa-dashboard", days],
-    queryFn: async () => (await api.get<CtwaDashboard>("/platform/growth/ctwa-dashboard", { params: { days } })).data,
-    enabled: tab === "growth"
+    queryFn: async ({ signal }) => (await api.get<CtwaDashboard>("/platform/growth/ctwa-dashboard", { params: { days }, signal })).data,
+    enabled: tab.id === "channels" && view === "growth",
+    ...query
+  });
+  const engagement = useQuery({
+    queryKey: ["analytics-engagement", days],
+    queryFn: async ({ signal }) => (await api.get<Engagement>("/reports/engagement", { params: { days }, signal })).data,
+    ...query
+  });
+  const inactivity = useQuery({
+    queryKey: ["analytics-inactivity", days],
+    queryFn: async ({ signal }) => (await api.get<Inactivity>("/reports/inactivity", { params: { days }, signal })).data,
+    ...query
+  });
+  const followUps = useQuery({
+    queryKey: ["analytics-followups"],
+    queryFn: async ({ signal }) => (await api.get<FollowUps>("/platform/crm/follow-up-counts", { signal })).data,
+    ...query
+  });
+  const whatsapp = useQuery({
+    queryKey: ["analytics-whatsapp"],
+    queryFn: async ({ signal }) => (await api.get<WhatsappReport>("/reports/whatsapp", { signal })).data,
+    enabled: tab.id === "channels",
+    ...query
+  });
+  const ai = useQuery({
+    queryKey: ["analytics-ai", days],
+    queryFn: async ({ signal }) => (await api.get<AiMetrics>("/knowledge/ai/metrics", { params: { days: Math.min(days, 90) }, signal })).data,
+    ...query
+  });
+  const automations = useQuery({
+    queryKey: ["analytics-automations", days],
+    queryFn: async ({ signal }) => (await api.get<Automations>("/reports/automations", { params: { days }, signal })).data,
+    enabled: tab.id === "channels" && view === "ai",
+    ...query
+  });
+  const campSummary = useQuery({
+    queryKey: campaignKeys.summary(campaignBase),
+    queryFn: ({ signal }) => campaignAnalyticsApi.summary(campaignBase, signal),
+    ...query
+  });
+  const readList = useQuery({
+    queryKey: campaignKeys.list({ ...campaignBase, sort: "read", order: "desc", page: 1, page_size: 20 }),
+    queryFn: ({ signal }) => campaignAnalyticsApi.list({ ...campaignBase, sort: "read", order: "desc", page: 1, page_size: 20 }, signal),
+    ...query
+  });
+  const failedList = useQuery({
+    queryKey: campaignKeys.list({ ...campaignBase, sort: "failed", order: "desc", page: 1, page_size: 20 }),
+    queryFn: ({ signal }) => campaignAnalyticsApi.list({ ...campaignBase, sort: "failed", order: "desc", page: 1, page_size: 20 }, signal),
+    ...query
   });
 
-  const chartData = useMemo(
+  useEffect(() => {
+    const reported = campSummary.data?.timezone;
+    if (reported && reported !== timeZone) setTimeZone(reported);
+  }, [campSummary.data?.timezone, timeZone]);
+
+  const matrix = useMemo(() => shiftHeatmap(heatmap.data?.matrix ?? Array.from({ length: 7 }, () => Array(24).fill(0)), zoneOffsetHours(timeZone)), [heatmap.data, timeZone]);
+  const windows = useMemo(() => peakWindows(matrix), [matrix]);
+  const changes = useMemo(
+    () => (overview.data ? periodChanges(overview.data.current, overview.data.previous, ["messages_outbound", "messages_inbound", "conversations", "new_contacts", "revenue_won"]) : []),
+    [overview.data]
+  );
+  const steps = useMemo(() => funnelConversions(funnel.data?.funnel ?? []), [funnel.data]);
+  const done = useMemo(() => completedDays(series.data?.series ?? []), [series.data]);
+  const forecast = useMemo(() => forecastVolume(done.map((point) => point.outbound)), [done]);
+  const anomalies = useMemo(() => dailyAnomalies(series.data?.series ?? []), [series.data]);
+  const rankedRead = useMemo(() => rankCampaigns((readList.data?.items ?? []).map(sampleOf)), [readList.data]);
+  const rankedFailed = useMemo(() => rankCampaigns((failedList.data?.items ?? []).map(sampleOf)), [failedList.data]);
+  const legacyRanked = useMemo(
     () =>
-      (timeSeries.data?.series ?? []).map((point) => ({
-        ...point,
-        label: new Date(point.date).toLocaleDateString("ar", { month: "short", day: "numeric" })
-      })),
-    [timeSeries.data]
+      rankCampaigns(
+        (platformCampaigns.data?.campaigns ?? []).map((item) => ({
+          id: item.id,
+          name: item.name,
+          sent: item.sent,
+          readRate: item.read_rate,
+          failed: item.failed,
+          failRate: item.sent > 0 ? Math.round((item.failed / item.sent) * 1000) / 10 : null
+        }))
+      ),
+    [platformCampaigns.data]
   );
 
-  const csatChart = useMemo(() => {
+  const adviceCampaign = campSummary.data
+    ? { sent: campSummary.data.sent, failed: campSummary.data.failed, deliveryRate: campSummary.data.delivery_rate }
+    : campSummary.isError && platformCampaigns.data
+      ? { sent: platformCampaigns.data.summary.sent, failed: platformCampaigns.data.summary.failed, deliveryRate: platformCampaigns.data.summary.delivery_rate }
+      : null;
+  const outbound = overview.data?.current.messages_outbound ?? 0;
+  const inbound = overview.data?.current.messages_inbound ?? 0;
+  const findings = useMemo(
+    () =>
+      buildAdvisor({
+        overview: overview.data
+          ? { current: overview.data.current, previous: overview.data.previous, waitingNow: overview.data.live.waiting_team_reply, slaBreaches: overview.data.sla.sla_breaches_open }
+          : null,
+        campaign: adviceCampaign,
+        strongest: (readList.data ? rankedRead.strongest[0] : legacyRanked.strongest[0]) ?? null,
+        weakest: rankedFailed.weakest[0] ?? null,
+        funnelContacts: funnel.data?.total_contacts ?? null,
+        funnelConversation: steps.find((step) => step.stage === "conversation")?.count ?? null,
+        inactive: inactivity.data ? inactivity.data.summary.dormant + inactivity.data.summary.never_messaged : null,
+        revenue: revenue.data ? { openDeals: revenue.data.open_deals, won: revenue.data.won_count } : null,
+        overdueFollowUps: followUps.data?.overdue ?? null,
+        agentsQuiet: (agents.data?.length ?? 0) > 0 && (agents.data ?? []).every((agent) => agent.open_conversations + agent.closed_conversations === 0),
+        aiDecisions: ai.data?.total ?? null,
+        outboundShare: inbound + outbound > 0 ? Math.round((outbound / (inbound + outbound)) * 100) : null,
+        peakHours: windows.hours,
+        anomaly: anomalies[0] ?? null,
+        forecast
+      }),
+    [adviceCampaign, agents.data, ai.data, anomalies, forecast, followUps.data, funnel.data, inactivity.data, inbound, legacyRanked.strongest, outbound, overview.data, rankedFailed.weakest, rankedRead.strongest, readList.data, revenue.data, steps, windows.hours]
+  );
+
+  const csat = useMemo(() => {
     const byScore = overview.data?.csat.by_score ?? {};
-    return [5, 4, 3, 2, 1].map((score) => ({
-      score: `${score} ★`,
-      count: byScore[String(score)] ?? 0
-    }));
+    return [5, 4, 3, 2, 1].map((score) => ({ score: `${score} ★`, count: byScore[String(score)] ?? 0 }));
   }, [overview.data]);
 
-  const revenueChart = useMemo(
-    () =>
-      (revenue.data?.funnel ?? []).map((item) => ({
-        stage: STAGE_LABELS[item.stage] ?? item.stage,
-        count: item.count
-      })),
-    [revenue.data]
-  );
-
-  const o = overview.data;
+  const body = (() => {
+    if (tab.id === "overview") {
+      return <OverviewView overview={overview.data} loading={overview.isLoading} error={overview.error} onRetry={() => void overview.refetch()} changes={changes} findings={findings} onOpen={setSelected} />;
+    }
+    if (tab.id === "customers") {
+      return <CustomersView steps={steps} engagement={engagement.data?.summary} inactive={inactivity.data?.summary} loading={funnel.isLoading} />;
+    }
+    if (tab.id === "campaigns") {
+      return (
+        <CampaignsView
+          sent={campSummary.data?.sent ?? platformCampaigns.data?.summary.sent}
+          delivery={campSummary.data?.delivery_rate ?? platformCampaigns.data?.summary.delivery_rate}
+          read={campSummary.data?.read_rate ?? platformCampaigns.data?.summary.read_rate}
+          failed={campSummary.data?.failed ?? platformCampaigns.data?.summary.failed}
+          legacyDelivery={platformCampaigns.data?.summary.delivery_rate}
+          strongest={readList.data ? rankedRead.strongest : legacyRanked.strongest}
+          weakest={rankedFailed.weakest}
+          excluded={readList.data ? rankedRead.excluded : legacyRanked.excluded}
+          legacy={platformCampaigns.data}
+          loading={campSummary.isLoading && platformCampaigns.isLoading}
+        />
+      );
+    }
+    if (tab.id === "service" && view === "team") return <TeamView agents={agents.data ?? []} csat={csat} loading={agents.isLoading} />;
+    if (tab.id === "service") {
+      return <ConversationsView matrix={matrix} peak={heatmapPeak(matrix)} windows={windows} anomalies={anomalies} selected={heatCell} onSelect={setHeatCell} />;
+    }
+    if (tab.id === "sales") return <SalesView revenue={revenue.data} follow={followUps.data} loading={revenue.isLoading} />;
+    if (tab.id === "channels" && view === "growth") return <GrowthView data={ctwa.data} error={ctwa.error} onRetry={() => void ctwa.refetch()} />;
+    if (tab.id === "channels" && view === "ai") return <AiAnalyticsView metrics={ai.data} automations={automations.data?.summary} />;
+    if (tab.id === "channels") return <ChannelsView accounts={whatsapp.data?.accounts ?? []} loading={whatsapp.isLoading} />;
+    if (view === "forecast") return <ForecastView forecast={forecast} points={done.map((point) => ({ date: point.date, outbound: point.outbound }))} />;
+    return <AdvisorView findings={findings} insights={insights.data?.insights ?? []} onOpen={setSelected} />;
+  })();
 
   return (
     <main className="page analytics-page">
-      <header className="analytics-header">
-        <div>
-          <p className="analytics-eyebrow">WhatsApp Intelligence</p>
-          <h1>{t("pages.analytics")}</h1>
-          <p>لوحة موحدة: حية، فريق، عملاء، حملات، إيرادات، ورؤى ذكية.</p>
-        </div>
-        <div className="analytics-header-actions">
-          <PeriodSelect days={days} onChange={setDays} />
-          <button type="button" className="secondary-button" onClick={() => void downloadAnalyticsExport("/reports/overview/export", "analytics-overview.xlsx")}>
-            تصدير Excel
-          </button>
-          <Link to="/reports" className="secondary-button">التقارير التفصيلية</Link>
-        </div>
-      </header>
+      <div className="cmp-dashboard rp an" dir={i18n.dir()}>
+        <header className="cmp-header">
+          <div className="cmp-header-text">
+            <h1>{t("pages.analytics")}</h1>
+            <p>{t("analyticsUi.subtitle")}</p>
+          </div>
+          <div className="cmp-header-actions">
+            {overview.dataUpdatedAt > 0 && <span className="cmp-updated">{t("analyticsUi.updated", { time: formatTime(new Date(overview.dataUpdatedAt).toISOString(), timeZone) })}</span>}
+            <button type="button" className="cmp-btn cmp-btn-ghost" onClick={() => void queryClient.invalidateQueries({ predicate: (item) => ["analytics-overview", "analytics-time-series", "analytics-heatmap", "analytics-funnel", "analytics-campaigns", "analytics-agents", "analytics-revenue", "analytics-insights", "analytics-engagement", "analytics-inactivity", "analytics-followups", "analytics-whatsapp", "analytics-ai", "analytics-automations", "ctwa-dashboard", "campaigns"].includes(String(item.queryKey[0])) })}>
+              <CIcon name="refresh" size={16} />
+              <span className="cmp-btn-text">{t("analyticsUi.refresh")}</span>
+            </button>
+            <Link to="/reports" className="cmp-btn cmp-btn-ghost">
+              <CIcon name="report" size={16} />
+              <span className="cmp-btn-text">{t("analyticsUi.reports")}</span>
+            </Link>
+            <ExportMenu items={[{ label: t("analyticsUi.export"), path: "/reports/overview/export", days, baseName: `analytics-overview-${days}d` }]} />
+          </div>
+        </header>
 
-      <section className="card analytics-tabs">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={tab === item.id ? "analytics-tab active" : "analytics-tab"}
-            onClick={() => setTab(item.id)}
-          >
-            {t(item.labelKey)}
-          </button>
-        ))}
-      </section>
-
-      {tab === "live" && (
-        <>
-          <p className="hint-text">
-            آخر تحديث: {overview.dataUpdatedAt ? new Date(overview.dataUpdatedAt).toLocaleString("ar") : "—"}
-            {" · "}
-            {overview.isFetching ? "جاري التحديث…" : overview.isError ? "تعذر التحديث" : "بيانات حيّة"}
-          </p>
-          <h2 className="section-title-sm">الآن</h2>
-          <section className="analytics-kpi-grid analytics-kpi-now">
-            <KpiCard
-              label="محادثات مفتوحة"
-              value={overview.isLoading ? "…" : o?.live.open_conversations ?? 0}
-              href="/inbox?filter=all"
-            />
-            <KpiCard
-              label="بانتظار الفريق"
-              value={overview.isLoading ? "…" : o?.live.waiting_team_reply ?? 0}
-              href="/inbox?filter=waiting&needs_reply=1"
-            />
-            <KpiCard label="رسائل اليوم" value={overview.isLoading ? "…" : o?.live.messages_today ?? 0} />
-            <KpiCard
-              label="تجاوزت مهلة الرد"
-              value={overview.isLoading ? "…" : o?.sla.sla_breaches_open ?? 0}
-              href="/inbox?filter=waiting&needs_reply=1&sla_breached=1"
-            />
-          </section>
-          <p className="hint-text">{t("analytics.slaHint")}</p>
-          <h2 className="section-title-sm">خلال الفترة ({days} يوم)</h2>
-          <section className="analytics-kpi-grid">
-            <KpiCard label="متوسط أول رد (د)" value={o?.sla.first_response_avg_minutes ?? "لا بيانات كافية"} change={null} />
-            <KpiCard label="التزام مهلة الخدمة" value={o?.sla.sla_compliance_pct != null ? `${o.sla.sla_compliance_pct}%` : "لا بيانات كافية"} />
-            <KpiCard label="رضا العملاء (CSAT)" value={o?.csat.average_score ?? "لا بيانات كافية"} />
-            <KpiCard label="إيراد الفوز" value={o?.current.revenue_won ?? 0} change={o?.changes_pct.revenue_won} href="/crm?stage=won" />
-          </section>
-          <p className="hint-text">{t("analytics.csatHint")}</p>
-
-          <section className="card analytics-chart-card">
-            <h2 className="section-title-sm">حركة الرسائل ({days} يوم)</h2>
-            <div className="analytics-chart-wrap">
-              <ResponsiveContainer width="100%" height={280}>
-                <LineChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e8edf2" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Legend />
-                  <Line type="monotone" dataKey="inbound" name="واردة" stroke="#128c7e" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="outbound" name="صادرة" stroke="#25d366" strokeWidth={2} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-
-          <section className="card analytics-chart-card">
-            <h2 className="section-title-sm">خريطة النشاط (يوم × ساعة)</h2>
-            <Heatmap
-              matrix={heatmap.data?.matrix ?? Array.from({ length: 7 }, () => Array(24).fill(0))}
-              peak={heatmap.data?.peak ?? 0}
-              selected={heatCell}
-              onSelect={(dow, hour, count) => setHeatCell({ dow, hour, count })}
-            />
-            {heatCell && (
-              <p className="hint-text" role="status">
-                {DAY_LABELS.current[heatCell.dow]} الساعة {heatCell.hour}:00 — حجم الرسائل: {heatCell.count.toLocaleString("ar")}.
-                {" "}حمل الفريق وزمن الرد لهذه الساعة يظهران عند توفر بيانات الفترة في لوحة الفريق.
-              </p>
-            )}
-          </section>
-
-          <section className="analytics-kpi-grid">
-            <KpiCard label="رسائل واردة" value={o?.current.messages_inbound ?? "…"} change={o?.changes_pct.messages_inbound} />
-            <KpiCard label="رسائل صادرة" value={o?.current.messages_outbound ?? "…"} change={o?.changes_pct.messages_outbound} />
-            <KpiCard label="محادثات جديدة" value={o?.current.conversations ?? "…"} change={o?.changes_pct.conversations} />
-            <KpiCard label="عملاء جدد" value={o?.current.new_contacts ?? "…"} change={o?.changes_pct.new_contacts} href="/contacts" />
-          </section>
-        </>
-      )}
-
-      {tab === "team" && (
-        <>
-          <section className="card analytics-chart-card">
-            <h2 className="section-title-sm">توزيع CSAT</h2>
-            <div className="analytics-chart-wrap">
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={csatChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e8edf2" />
-                  <XAxis dataKey="score" />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="تقييمات" fill="#128c7e" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-          <section className="card table-card">
-            <h2 className="section-title-sm">أداء الموظفين</h2>
-            <table className="analytics-table">
-              <thead>
-                <tr>
-                  <th>الموظف</th>
-                  <th>الدور</th>
-                  <th>مفتوحة</th>
-                  <th>مغلقة</th>
-                  <th>أول رد (د)</th>
-                  <th>SLA %</th>
-                  <th>CSAT</th>
-                  <th>صفقات فوز</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(agents.data ?? []).map((agent) => (
-                  <tr key={agent.membership_id}>
-                    <td>{agent.user_name}</td>
-                    <td>{agent.role}</td>
-                    <td>{agent.open_conversations}</td>
-                    <td>{agent.closed_conversations}</td>
-                    <td>{agent.first_response_avg_minutes ?? "—"}</td>
-                    <td>{agent.sla_compliance_pct != null ? `${agent.sla_compliance_pct}%` : "—"}</td>
-                    <td>{agent.csat_average ?? "—"}</td>
-                    <td>{agent.deals_won}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        </>
-      )}
-
-      {tab === "customers" && (
-        <>
-          <section className="card analytics-chart-card">
-            <h2 className="section-title-sm">قمع العملاء</h2>
-            <div className="analytics-funnel">
-              {(funnel.data?.funnel ?? []).map((step) => (
-                <div key={step.stage} className="analytics-funnel-step">
-                  <span>{step.label}</span>
-                  <strong>{step.count}</strong>
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="card table-card">
-            <h2 className="section-title-sm">أداء الحملات</h2>
-            <div className="stats-grid">
-              <article className="metric-card"><span>حملات</span><strong>{campaigns.data?.summary.campaigns ?? "…"}</strong></article>
-              <article className="metric-card"><span>مستلمين</span><strong>{campaigns.data?.summary.recipients ?? "…"}</strong></article>
-              <article className="metric-card">
-                <span>تسليم</span>
-                <strong>
-                  {campaigns.data?.summary
-                    ? formatDeliveryRate(campaigns.data.summary.delivery_rate ?? undefined, {
-                        total: campaigns.data.summary.recipients,
-                        sent: campaigns.data.summary.sent,
-                        delivered: campaigns.data.summary.delivered,
-                        read: campaigns.data.summary.read,
-                        failed: campaigns.data.summary.failed
-                      })
-                    : "…"}
-                </strong>
-              </article>
-              <article className="metric-card">
-                <span>قراءة</span>
-                <strong>
-                  {campaigns.data?.summary
-                    ? formatReadRate(campaigns.data.summary.read_rate ?? undefined, {
-                        total: campaigns.data.summary.recipients,
-                        sent: campaigns.data.summary.sent,
-                        delivered: campaigns.data.summary.delivered,
-                        read: campaigns.data.summary.read,
-                        failed: campaigns.data.summary.failed
-                      })
-                    : "…"}
-                </strong>
-              </article>
-            </div>
-            <table className="analytics-table">
-              <thead><tr><th>الحملة</th><th>الحالة</th><th>مستلمين</th><th>تسليم</th><th>قراءة</th></tr></thead>
-              <tbody>
-                {(campaigns.data?.campaigns ?? []).map((item) => (
-                  <tr key={item.id}>
-                    <td><Link to={`/campaigns?id=${item.id}`}>{item.name}</Link></td>
-                    <td>{item.status}</td>
-                    <td>{item.recipients}</td>
-                    <td>
-                      {formatDeliveryRate(item.delivery_rate ?? undefined, {
-                        total: item.recipients,
-                        sent: item.sent,
-                        delivered: item.delivered,
-                        read: item.read,
-                        failed: item.failed
-                      })}
-                    </td>
-                    <td>
-                      {formatReadRate(item.read_rate ?? undefined, {
-                        total: item.recipients,
-                        sent: item.sent,
-                        delivered: item.delivered,
-                        read: item.read,
-                        failed: item.failed
-                      })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        </>
-      )}
-
-      {tab === "revenue" && (
-        <>
-          <section className="analytics-kpi-grid">
-            <KpiCard label="Pipeline" value={revenue.data?.pipeline_value ?? "…"} href="/crm" />
-            <KpiCard label="فوز (الفترة)" value={revenue.data?.won_value ?? "…"} change={revenue.data?.won_value_change_pct} />
-            <KpiCard label="صفقات مفتوحة" value={revenue.data?.open_deals ?? "…"} />
-            <KpiCard label="Forecast" value={revenue.data?.forecast ?? "…"} />
-            <KpiCard label="سرعة الإغلاق (يوم)" value={revenue.data?.velocity_days ?? "—"} />
-          </section>
-          <section className="card analytics-chart-card">
-            <h2 className="section-title-sm">CRM حسب المرحلة</h2>
-            <div className="analytics-chart-wrap">
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={revenueChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e8edf2" />
-                  <XAxis dataKey="stage" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="صفقات" fill="#5925dc" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-        </>
-      )}
-
-      {tab === "insights" && (
-        <section className="analytics-insights-grid">
-          {(insights.data?.insights ?? []).map((item) => (
-            <article key={item.code} className={`analytics-insight analytics-insight-${item.level}`}>
-              <h3>{item.title}</h3>
-              <p>{item.message}</p>
-              {item.action_path && (
-                <Link to={item.action_path} className="secondary-button">عرض التفاصيل</Link>
-              )}
-            </article>
+        <nav className="rp-tabs" aria-label={t("pages.analytics")}>
+          {TABS.map((item) => (
+            <button key={item.id} type="button" className={`rp-tab${item.id === tab.id ? " is-active" : ""}`} aria-current={item.id === tab.id ? "page" : undefined} onClick={() => go(item.id)}>
+              <CIcon name={item.icon} size={16} />
+              <span>{t(`analyticsUi.tabs.${item.id}`)}</span>
+            </button>
           ))}
-        </section>
-      )}
+        </nav>
 
-      {tab === "growth" && (
-        <>
-          <section className="analytics-kpi-grid">
-            <KpiCard label="Leads CTWA" value={ctwaDashboard.data?.ctwa_leads ?? "…"} href="/contacts" />
-            <KpiCard label="نقرات الروابط" value={ctwaDashboard.data?.tracked_link_clicks ?? "…"} href="/campaigns" />
-            <KpiCard label="صفقات من CTWA" value={ctwaDashboard.data?.deals_from_ctwa ?? "…"} href="/crm" />
-          </section>
-          <section className="card">
-            <h2 className="section-title-sm">مصادر الإعلانات (UTM)</h2>
-            {(ctwaDashboard.data?.sources ?? []).length === 0 && <p className="hint-text">لا بيانات بعد.</p>}
-            <ul>
-              {(ctwaDashboard.data?.sources ?? []).map((row) => (
-                <li key={row.source}>{row.source}: {row.count}</li>
+        <section className="rp-filters">
+          <label className="cmp-select rp-period">
+            <CIcon name="calendar" size={15} />
+            <select value={days} aria-label={t("analyticsUi.period")} onChange={(event) => go(tab.id, view, Number(event.target.value))}>
+              {PERIODS.map((period) => (
+                <option key={period} value={period}>
+                  {t("analyticsUi.days", { count: period })}
+                </option>
               ))}
-            </ul>
-          </section>
-          <section className="card" style={{ marginTop: 16 }}>
-            <h2 className="section-title-sm">روابط التتبع</h2>
-            <ul>
-              {(ctwaDashboard.data?.tracked_links ?? []).map((link) => (
-                <li key={link.slug}>{link.name} — {link.clicks} نقرة</li>
-              ))}
-            </ul>
-          </section>
-        </>
+            </select>
+          </label>
+          <span className="rp-filters-end">
+            <span className="rp-tz">{t("analyticsUi.timezone", { tz: timeZone })}</span>
+          </span>
+        </section>
+
+        <Note>{t("analyticsUi.caveat")}</Note>
+
+        {tab.views.length > 0 && (
+          <div className="cmp-segmented rp-views" role="tablist">
+            {tab.views.map((item) => (
+              <button key={item} type="button" role="tab" aria-selected={item === view} className={item === view ? "is-active" : ""} onClick={() => go(tab.id, item)}>
+                {t(`analyticsUi.views.${item}`)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="rp-body">{body}</div>
+      </div>
+      {selected && (
+        <Drawer title={t(`analyticsUi.findings.${selected.titleKey}.title`, selected.params)} icon="report" onClose={() => setSelected(null)} footer={selected.href ? <Link to={selected.href} className="cmp-btn cmp-btn-primary">{t("analyticsUi.open")}</Link> : undefined}>
+          <p className="rp-pre">{t(`analyticsUi.findings.${selected.titleKey}.body`, selected.params)}</p>
+          <Note>{t("analyticsUi.caveat")}</Note>
+        </Drawer>
       )}
     </main>
   );

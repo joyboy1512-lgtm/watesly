@@ -1,5 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { analyticsUiAr, analyticsUiEn } from "./locales/analyticsUi";
 import { campaignsUiAr, campaignsUiEn } from "./locales/campaignsUi";
 import { reportsUiAr, reportsUiEn } from "./locales/reportsUi";
 
@@ -8,6 +9,7 @@ const resources = {
     translation: {
       campaignsUi: campaignsUiAr,
       reportsUi: reportsUiAr,
+      analyticsUi: analyticsUiAr,
       language: "English",
       logout: "تسجيل الخروج",
       nav: {
@@ -363,6 +365,7 @@ const resources = {
     translation: {
       campaignsUi: campaignsUiEn,
       reportsUi: reportsUiEn,
+      analyticsUi: analyticsUiEn,
       language: "العربية",
       logout: "Logout",
       nav: {
@@ -695,7 +698,9 @@ const resources = {
         tabCustomers: "Customers & Campaigns",
         tabRevenue: "Revenue",
         tabInsights: "Smart Insights",
-        tabGrowth: "CTWA / Growth"
+        tabGrowth: "CTWA / Growth",
+        slaHint: "Service time: the longest a first reply may take before the conversation is past the limit.",
+        csatHint: "Customer satisfaction: the average CSAT score during the selected period."
       },
       inbox: {
         selectConversation: "Select a conversation",
