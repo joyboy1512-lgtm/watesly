@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.automation import (
@@ -9,6 +9,7 @@ from app.models.automation import (
     AutomationStatus,
 )
 from app.models.automation_run import AutomationRun, AutomationRunStatus
+from app.models.automation_run_step import AutomationRunStep
 from app.models.organization import Organization
 from app.services.outbox import add_outbox_event
 from app.schemas.automation import (
@@ -172,7 +173,17 @@ async def list_automations(
             query = query.where(clause)
     query = query.order_by(Automation.updated_at.desc())
     result = await db.execute(query)
-    return list(result.scalars().all())
+    rows = list(result.scalars().all())
+    if rows:
+        last_rows = await db.execute(
+            select(AutomationRun.automation_id, func.max(AutomationRun.created_at))
+            .where(AutomationRun.automation_id.in_([item.id for item in rows]))
+            .group_by(AutomationRun.automation_id)
+        )
+        last_by_id = {automation_id: last_at for automation_id, last_at in last_rows.all()}
+        for item in rows:
+            item.last_run_at = last_by_id.get(item.id)
+    return rows
 
 
 async def get_automation(
@@ -497,11 +508,24 @@ async def list_runs(
     )
     result = await db.execute(
         select(AutomationRun)
-        .where(AutomationRun.automation_id == automation_id)
+        .where(AutomationRun.automation_id == automation_id, AutomationRun.account_id == account_id)
         .order_by(AutomationRun.created_at.desc())
         .limit(100)
     )
-    return list(result.scalars().all())
+    runs = list(result.scalars().all())
+    if not runs:
+        return runs
+    step_rows = await db.execute(
+        select(AutomationRunStep)
+        .where(AutomationRunStep.run_id.in_([run.id for run in runs]))
+        .order_by(AutomationRunStep.created_at.asc())
+    )
+    grouped: dict = {}
+    for step in step_rows.scalars().all():
+        grouped.setdefault(step.run_id, []).append(_step_payload(step))
+    for run in runs:
+        run.steps = grouped.get(run.id, [])
+    return runs
 
 
 async def get_automation_stats(
@@ -556,15 +580,180 @@ async def get_automation_stats(
     }
 
 
+_STEP_OUTPUT_KEYS = {
+    "message_id",
+    "status",
+    "result",
+    "skipped",
+    "reason",
+    "status_code",
+    "lifecycle_stage",
+    "field_key",
+    "delayed_seconds",
+    "from_node_id",
+}
+
+
+def _step_payload(step: AutomationRunStep) -> dict:
+    output = step.output_data if isinstance(step.output_data, dict) else None
+    trimmed = None
+    if output:
+        trimmed = {key: output[key] for key in _STEP_OUTPUT_KEYS if key in output} or None
+    status = step.status.value if hasattr(step.status, "value") else str(step.status)
+    return {
+        "id": step.id,
+        "node_id": step.node_id,
+        "node_type": step.node_type,
+        "status": status,
+        "error_message": step.error_message,
+        "output": trimmed,
+        "started_at": step.started_at,
+        "finished_at": step.finished_at,
+    }
+
+
+def _failure_reason(payload: dict | None) -> str | None:
+    """Use a reason only when the provider payload already recorded one."""
+    if not isinstance(payload, dict):
+        return None
+    error = payload.get("error")
+    if isinstance(error, dict):
+        detail = error.get("message") or error.get("title") or error.get("error_user_msg")
+        if detail:
+            return str(detail)[:300]
+    meta = payload.get("meta_error")
+    if isinstance(meta, dict):
+        return _failure_reason(meta)
+    errors = payload.get("errors")
+    if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+        detail = errors[0].get("title") or errors[0].get("message") or errors[0].get("code")
+        if detail:
+            return str(detail)[:300]
+    return None
+
+
+async def automation_delivery(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    automation_id: UUID,
+    membership=None,
+) -> dict:
+    """Delivery and replies only for messages this automation's steps recorded."""
+    from sqlalchemy import exists
+    from sqlalchemy.orm import aliased
+
+    from app.models.message import Message, MessageDirection, MessageStatus
+
+    await get_automation(
+        db, account_id=account_id, automation_id=automation_id, membership=membership
+    )
+    step_rows = (
+        await db.execute(
+            select(AutomationRunStep.output_data)
+            .join(AutomationRun, AutomationRun.id == AutomationRunStep.run_id)
+            .where(
+                AutomationRun.automation_id == automation_id,
+                AutomationRun.account_id == account_id,
+            )
+        )
+    ).all()
+    message_ids: list[UUID] = []
+    for (output,) in step_rows:
+        if not isinstance(output, dict) or not output.get("message_id"):
+            continue
+        try:
+            message_ids.append(UUID(str(output["message_id"])))
+        except ValueError:
+            continue
+    if not message_ids:
+        return {"attributed": False, "numbers": [], "reason": "no_automation_messages"}
+
+    messages = list(
+        (
+            await db.execute(
+                select(Message).where(Message.account_id == account_id, Message.id.in_(message_ids))
+            )
+        ).scalars().all()
+    )
+    if not messages:
+        return {"attributed": False, "numbers": [], "reason": "messages_not_in_account"}
+
+    inbound = aliased(Message)
+    replied = set(
+        (
+            await db.execute(
+                select(Message.id).where(
+                    Message.id.in_([item.id for item in messages]),
+                    Message.account_id == account_id,
+                    Message.conversation_id.is_not(None),
+                    exists(
+                        select(inbound.id).where(
+                            inbound.account_id == account_id,
+                            inbound.conversation_id == Message.conversation_id,
+                            inbound.direction == MessageDirection.INBOUND,
+                            inbound.created_at > Message.created_at,
+                        )
+                    ),
+                )
+            )
+        ).scalars().all()
+    )
+    sent_statuses = {MessageStatus.SENT, MessageStatus.DELIVERED, MessageStatus.READ}
+    delivered_statuses = {MessageStatus.DELIVERED, MessageStatus.READ}
+    groups: dict[str, dict] = {}
+    for message in messages:
+        status = message.status if isinstance(message.status, MessageStatus) else MessageStatus(str(message.status))
+        bucket = groups.setdefault(
+            message.to_address,
+            {
+                "to": message.to_address,
+                "sent": 0,
+                "delivered": 0,
+                "read": 0,
+                "failed": 0,
+                "replied": 0,
+                "failure_reasons": [],
+            },
+        )
+        if status in sent_statuses:
+            bucket["sent"] += 1
+        if status in delivered_statuses:
+            bucket["delivered"] += 1
+        if status == MessageStatus.READ:
+            bucket["read"] += 1
+        if status == MessageStatus.FAILED:
+            bucket["failed"] += 1
+            reason = _failure_reason(message.provider_payload)
+            if reason and reason not in bucket["failure_reasons"]:
+                bucket["failure_reasons"].append(reason)
+        if message.id in replied:
+            bucket["replied"] += 1
+    numbers = sorted(groups.values(), key=lambda item: item["to"])
+    sent = sum(item["sent"] for item in numbers)
+    replied_count = sum(item["replied"] for item in numbers)
+    return {
+        "attributed": True,
+        "numbers": numbers,
+        "sent": sent,
+        "replied": replied_count,
+        "reply_rate": round(replied_count / sent * 100, 1) if sent else None,
+    }
+
+
 async def request_run_cancellation(
-    db: AsyncSession, *, account_id: UUID, run_id: UUID
+    db: AsyncSession, *, account_id: UUID, run_id: UUID, membership=None
 ) -> AutomationRun:
     run = await db.get(AutomationRun, run_id)
     if run is None or run.account_id != account_id:
         raise ValueError("AUTOMATION_RUN_NOT_FOUND")
+    await get_automation(
+        db, account_id=account_id, automation_id=run.automation_id, membership=membership
+    )
     if run.status in {AutomationRunStatus.SUCCEEDED, AutomationRunStatus.FAILED, AutomationRunStatus.STOPPED}:
         raise ValueError("AUTOMATION_RUN_ALREADY_FINISHED")
     run.cancellation_requested_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(run)
+    run.steps = []
     return run

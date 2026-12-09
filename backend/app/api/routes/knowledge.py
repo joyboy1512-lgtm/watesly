@@ -333,7 +333,7 @@ async def get_ai_activity(
 @router.get("/ai/metrics")
 async def get_ai_metrics(
     channel_id: UUID | None = Query(None),
-    days: int = Query(7, ge=1, le=90),
+    days: int = Query(7, ge=1, le=365),
     context: AuthContext = Depends(require_permissions(Permission.CONTACTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):

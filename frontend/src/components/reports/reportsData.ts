@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import type { ContactRow, ReportFilters, ReportTabId, ReportViewId } from "../../lib/reportsHelpers";
+import { resolveRange, type ContactRow, type ReportFilters, type ReportTabId, type ReportViewId } from "../../lib/reportsHelpers";
 
 export type ViewProps = {
   days: number;
@@ -52,7 +52,16 @@ export type SlaSummary = {
 
 export type Csat = { total_ratings: number; average_score: number | null; promoters_pct: number | null; by_score?: Record<string, number> };
 
-export type Insight = { level: "success" | "warning" | "critical" | "info"; code: string; title: string; message: string; action_path: string | null };
+export type Insight = {
+  level: "success" | "warning" | "critical" | "info";
+  code: string;
+  title: string;
+  message: string;
+  title_key?: string;
+  message_key?: string;
+  params?: Record<string, string | number>;
+  action_path: string | null;
+};
 
 export type ExecutiveReport = {
   period_days: number;
@@ -91,7 +100,32 @@ export type AgentRow = {
   deals_won: number;
 };
 
-export type TeamReport = { period_days: number; summary: SlaSummary & { csat: Csat }; agents: AgentRow[] };
+export type ServerTeam = {
+  id: string | null;
+  name: string;
+  members: AgentRow[];
+  open: number;
+  closed: number;
+  deals: number;
+};
+
+export type TeamReport = { period_days: number; summary: SlaSummary & { csat: Csat }; agents: AgentRow[]; teams?: ServerTeam[] };
+
+export function scopeParams(filters: ReportFilters, days: number, timeZone: string): Record<string, string | number> {
+  const params: Record<string, string | number> = { days };
+  const range = resolveRange(filters, timeZone);
+  if (range.from && range.to && range.to >= range.from) {
+    params.date_from = `${range.from}T00:00:00`;
+    const [year, month, day] = range.to.split("-").map(Number);
+    const next = new Date(year, month - 1, day + 1);
+    const end = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
+    params.date_to = `${end}T00:00:00`;
+  }
+  if (filters.channelId) params.channel_id = filters.channelId;
+  if (filters.teamId) params.team_id = filters.teamId;
+  if (filters.memberId) params.membership_id = filters.memberId;
+  return params;
+}
 
 export type TeamDef = { id: string; name: string; description: string | null; membership_ids: string[] };
 
@@ -111,8 +145,6 @@ export type WhatsappReport = {
   summary: { connected_lines: number; active_lines: number; pending_templates: number; rejected_templates: number };
   accounts: WhatsappAccount[];
 };
-
-export const SLA_SAMPLE = 150;
 
 export type DerivedTeam = { id: string; name: string; members: AgentRow[]; open: number; closed: number; deals: number };
 

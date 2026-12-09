@@ -30,10 +30,14 @@ def _pct_change(current: float | int, previous: float | int) -> float | None:
     return percent_change(current, previous)
 
 
-async def overview_enhanced(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    current = await reports_overview(db, account_id=account_id, days=days)
-    prev_since = datetime.now(UTC) - timedelta(days=days * 2)
-    since = datetime.now(UTC) - timedelta(days=days)
+async def overview_enhanced(db: AsyncSession, *, account_id: UUID, days: int = 30, scope=None) -> dict:
+    current = await reports_overview(db, account_id=account_id, days=days, scope=scope)
+    if scope is not None:
+        prev_since = scope.prev_since
+        since = scope.since
+    else:
+        prev_since = datetime.now(UTC) - timedelta(days=days * 2)
+        since = datetime.now(UTC) - timedelta(days=days)
 
     prev_new_contacts = int(
         (await db.scalar(
@@ -133,11 +137,56 @@ async def compliance_report(db: AsyncSession, *, account_id: UUID, limit: int = 
     }
 
 
-async def team_report(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    agents = await agent_performance(db, account_id=account_id, days=days)
-    sla = await sla_metrics(db, account_id=account_id, days=days)
+def _team_views(agents: list[dict], teams: list[tuple[str, str, set[str]]]) -> list[dict]:
+    placed: set[str] = set()
+    views = []
+    by_agent = {str(agent.get("membership_id")): agent for agent in agents}
+
+    def view(team_id: str | None, name: str, member_rows: list[dict]) -> dict:
+        return {
+            "id": team_id,
+            "name": name,
+            "members": member_rows,
+            "open": sum(int(item.get("open_conversations") or 0) for item in member_rows),
+            "closed": sum(int(item.get("closed_conversations") or 0) for item in member_rows),
+            "deals": sum(int(item.get("deals_won") or 0) for item in member_rows),
+        }
+
+    for team_id, name, member_ids in teams:
+        member_rows = [by_agent[member_id] for member_id in member_ids if member_id in by_agent]
+        placed.update(str(item.get("membership_id")) for item in member_rows)
+        views.append(view(team_id, name, member_rows))
+    unassigned = [agent for agent in agents if str(agent.get("membership_id")) not in placed]
+    if unassigned:
+        views.append(view(None, "unassigned", unassigned))
+    return views
+
+
+async def team_report(db: AsyncSession, *, account_id: UUID, days: int = 30, scope=None) -> dict:
+    from app.models.team import Team
+    from app.models.team_member import TeamMember
+
+    agents = await agent_performance(db, account_id=account_id, days=days, scope=scope)
+    sla = await sla_metrics(db, account_id=account_id, days=days, scope=scope)
     csat = await csat_metrics(db, account_id=account_id, days=days)
-    return {"period_days": days, "summary": {**sla, "csat": csat}, "agents": agents}
+    team_rows = list((await db.execute(select(Team).where(Team.account_id == account_id))).scalars().all())
+    member_rows = (
+        await db.execute(
+            select(TeamMember.team_id, TeamMember.membership_id)
+            .join(Team, Team.id == TeamMember.team_id)
+            .where(Team.account_id == account_id)
+        )
+    ).all()
+    members_by_team: dict = {}
+    for team_id, membership_id in member_rows:
+        members_by_team.setdefault(team_id, set()).add(str(membership_id))
+    packed = [(str(team.id), team.name, members_by_team.get(team.id, set())) for team in team_rows]
+    return {
+        "period_days": days,
+        "summary": {**sla, "csat": csat},
+        "agents": agents,
+        "teams": _team_views(agents, packed),
+    }
 
 
 async def automations_report(db: AsyncSession, *, account_id: UUID, days: int = 30, limit: int = 50) -> dict:
@@ -276,7 +325,7 @@ async def campaign_roi_report(db: AsyncSession, *, account_id: UUID, days: int =
     roi_pct = None
     roi_blocked_reason = None
     if not cost_available:
-        roi_blocked_reason = "لا تتوفر تكلفة الحملة أو بيانات الربح في النظام؛ يُعرض فقط قيمة الصفقات المنسوبة."
+        roi_blocked_reason = "cost_not_recorded"
     crm_path = (
         f"/crm?stage=won&updated_since={since.date().isoformat()}"
         f"&source=inbound,whatsapp,campaign,conversation"
@@ -329,12 +378,12 @@ async def campaign_roi_report(db: AsyncSession, *, account_id: UUID, days: int =
     }
 
 
-async def executive_summary_report(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    overview = await overview_enhanced(db, account_id=account_id, days=days)
+async def executive_summary_report(db: AsyncSession, *, account_id: UUID, days: int = 30, scope=None) -> dict:
+    overview = await overview_enhanced(db, account_id=account_id, days=days, scope=scope)
     crm = await crm_stats(db, account_id=account_id)
     csat = await csat_metrics(db, account_id=account_id, days=days)
-    sla = await sla_metrics(db, account_id=account_id, days=days)
-    insights = await analytics_insights(db, account_id=account_id, days=days)
+    sla = await sla_metrics(db, account_id=account_id, days=days, scope=scope)
+    insights = await analytics_insights(db, account_id=account_id, days=days, scope=scope)
     roi = await campaign_roi_report(db, account_id=account_id, days=days)
     return {
         "period_days": days,

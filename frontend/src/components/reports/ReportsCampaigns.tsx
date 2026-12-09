@@ -343,7 +343,9 @@ export function RoiView({ days, filters, timeZone, goTo }: ViewProps) {
         <Kpi icon="check" tone="green" label={c("dealsWon")} value={s?.deals_won} loading={roi.isLoading} />
         <Kpi icon="flag" tone="purple" label={c("wonValue")} tip={c("wonValueTip")} value={s ? Number(s.attributed_won_value ?? s.won_value) : undefined} loading={roi.isLoading} />
       </KpiGrid>
-      {s?.roi_blocked_reason && <Note tone="warn">{c("roiBlocked", { reason: s.roi_blocked_reason })}</Note>}
+      {s?.roi_blocked_reason && (
+        <Note tone="warn">{`${c("costMissing")} ${c("costOptionManual")} ${c("costOptionBilling")}`}</Note>
+      )}
       {(s?.unrecorded_value_count ?? 0) > 0 && <Note tone="warn">{c("unrecorded", { count: s?.unrecorded_value_count })}</Note>}
       <div className="rp-grid rp-grid-side">
         <Card title={c("rates")} tip={roi.data?.attribution_rule}>
