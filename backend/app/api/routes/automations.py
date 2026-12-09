@@ -19,6 +19,7 @@ from app.services.automations import (
     create_automation,
     create_test_run,
     get_automation,
+    automation_delivery,
     get_automation_stats,
     list_automations,
     list_runs,
@@ -36,6 +37,8 @@ router = APIRouter()
 def _automation_error(exc: ValueError) -> HTTPException:
     mapping = {
         "AUTOMATION_NOT_FOUND": (404, "Automation not found"),
+        "AUTOMATION_RUN_NOT_FOUND": (404, "Automation run not found"),
+        "AUTOMATION_RUN_ALREADY_FINISHED": (409, "Automation run already finished"),
         "INVALID_ORGANIZATION": (400, "Invalid organization"),
         "AUTOMATION_GRAPH_EMPTY": (400, "Automation graph is empty"),
         "AUTOMATION_REQUIRES_ONE_TRIGGER": (400, "Automation requires exactly one trigger"),
@@ -207,6 +210,23 @@ async def automation_stats(
         raise _automation_error(exc) from exc
 
 
+@router.get("/{automation_id}/delivery")
+async def get_automation_delivery(
+    automation_id: UUID,
+    context: AuthContext = Depends(require_permissions(Permission.AUTOMATIONS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        return await automation_delivery(
+            db,
+            account_id=context.account_id,
+            automation_id=automation_id,
+            membership=context.membership,
+        )
+    except ValueError as exc:
+        raise _automation_error(exc) from exc
+
+
 @router.get("/{automation_id}/runs", response_model=list[AutomationRunResponse])
 async def get_runs(
     automation_id: UUID,
@@ -231,6 +251,8 @@ async def cancel_run(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        return await request_run_cancellation(db, account_id=context.account_id, run_id=run_id)
+        return await request_run_cancellation(
+            db, account_id=context.account_id, run_id=run_id, membership=context.membership
+        )
     except ValueError as exc:
         raise _automation_error(exc) from exc

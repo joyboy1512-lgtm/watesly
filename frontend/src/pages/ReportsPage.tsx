@@ -12,6 +12,7 @@ import {
   loadSavedFilters,
   loadSavedLocation,
   resolveLocation,
+  resolveRange,
   rollingDays,
   saveFilters,
   saveLocation,
@@ -26,7 +27,7 @@ import { CAMPAIGN_STATUSES, campaignAnalyticsApi } from "../components/campaigns
 import { CIcon } from "../components/campaigns/CampaignIcons";
 import { statusLabel } from "../components/campaigns/campaignUi";
 import { EmptyState, ExportMenu, Note, type ExportItem } from "../components/reports/ReportsKit";
-import type { ViewProps } from "../components/reports/reportsData";
+import { scopeParams, useReport, type TeamDef, type TeamReport, type ViewProps } from "../components/reports/reportsData";
 import { AgentsView, AuditView, ConversationsStatusView, EngagementView, OverviewView, TeamsView } from "../components/reports/ReportsOps";
 import { ChannelsView, ComplianceView, CustomersView, InactivityView, NamesView, SalesView } from "../components/reports/ReportsPeople";
 import { CampaignResultsView, RoiView, campaignParams } from "../components/reports/ReportsCampaigns";
@@ -45,7 +46,7 @@ const VIEW_PERMISSIONS: Partial<Record<ReportViewId, string>> = {
 
 const COMPARE_VIEWS: ReportViewId[] = ["overview", "results"];
 
-type AccountOption = { id: string; display_phone_number?: string | null; verified_name?: string | null; channel_name?: string | null };
+type AccountOption = { id: string; channel_id?: string; display_phone_number?: string | null; verified_name?: string | null; channel_name?: string | null };
 
 export default function ReportsPage() {
   const { t, i18n } = useTranslation();
@@ -112,13 +113,32 @@ export default function ReportsPage() {
 
   const view: ReportView | undefined = location?.view;
   const isResults = view?.id === "results";
+  const isScoped = ["overview", "status", "performance", "teams"].includes(view?.id ?? "");
+  const rolling = rollingDays(filters.preset, view?.maxDays);
+  const range = useMemo(() => resolveRange(filters, timeZone), [filters, timeZone]);
+  const spanDays = range.from && range.to
+    ? Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86_400_000) + 1
+    : rolling.days;
+  const days = view?.id === "ai" ? Math.min(Math.max(spanDays, 1), 365) : rolling.days;
+  const peopleParams = useMemo(
+    () => scopeParams({ ...filters, memberId: "" }, days, timeZone),
+    [filters, days, timeZone]
+  );
   const accounts = useQuery({
     queryKey: ["whatsapp-accounts"],
     queryFn: async () => (await api.get<AccountOption[]>("/whatsapp/accounts")).data,
-    enabled: isResults,
+    enabled: isResults || isScoped,
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false
   });
+  const teamOptions = useQuery({
+    queryKey: ["assignment-teams"],
+    queryFn: async () => (await api.get<TeamDef[]>("/assignments/teams")).data,
+    enabled: isScoped && perms.includes("conversations.view"),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false
+  });
+  const people = useReport<TeamReport>("/reports/team", peopleParams, isScoped);
 
   if (user.isLoading) {
     return (
@@ -145,8 +165,6 @@ export default function ReportsPage() {
   }
 
   const { tab } = location;
-  const rolling = rollingDays(filters.preset, view.maxDays);
-  const days = rolling.days;
   const presets: PeriodPreset[] = view.period === "range" ? RANGE_PRESETS : ROLLING_PRESETS;
   const presetLabel = (preset: PeriodPreset) => (preset === "today" && view.period === "rolling" ? t("reportsUi.period.last24h") : t(`reportsUi.period.${preset}`));
   const shownPreset: PeriodPreset = view.period === "rolling" && !rolling.supported ? "last30" : filters.preset;
@@ -176,7 +194,7 @@ export default function ReportsPage() {
   const filtersDirty =
     filters.preset !== DEFAULT_REPORT_FILTERS.preset ||
     filters.compare ||
-    Boolean(filters.channelId || filters.campaignStatus || filters.campaignSearch || filters.dateFrom || filters.dateTo);
+    Boolean(filters.channelId || filters.teamId || filters.memberId || filters.campaignStatus || filters.campaignSearch || filters.dateFrom || filters.dateTo);
 
   const viewProps: ViewProps = { days, filters, timeZone, perms, goTo, onTimeZone: setTimeZone };
   const content: Record<ReportViewId, () => ReactNode> = {
@@ -277,6 +295,37 @@ export default function ReportsPage() {
               <CIcon name="info" size={15} />
               {t("reportsUi.period.notApplicable")}
             </span>
+          )}
+
+          {isScoped && (
+            <>
+              <label className="cmp-select">
+                <select value={filters.channelId} aria-label={t("reportsUi.filters.channel")} onChange={(event) => patchFilters({ channelId: event.target.value })}>
+                  <option value="">{t("reportsUi.filters.allChannels")}</option>
+                  {(accounts.data ?? []).filter((item) => item.channel_id).map((item) => (
+                    <option key={item.channel_id} value={item.channel_id}>
+                      {[item.verified_name || item.channel_name, item.display_phone_number].filter(Boolean).join(" · ") || item.channel_id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="cmp-select">
+                <select value={filters.teamId} aria-label={t("reportsUi.filters.team")} onChange={(event) => patchFilters({ teamId: event.target.value, memberId: "" })}>
+                  <option value="">{t("reportsUi.filters.allTeams")}</option>
+                  {(teamOptions.data ?? []).map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="cmp-select">
+                <select value={filters.memberId} aria-label={t("reportsUi.filters.employee")} onChange={(event) => patchFilters({ memberId: event.target.value })}>
+                  <option value="">{t("reportsUi.filters.allEmployees")}</option>
+                  {(people.data?.agents ?? []).map((item) => (
+                    <option key={item.membership_id} value={item.membership_id}>{item.user_name}</option>
+                  ))}
+                </select>
+              </label>
+            </>
           )}
 
           {isResults && (

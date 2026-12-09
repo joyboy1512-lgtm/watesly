@@ -262,7 +262,7 @@ export default function AnalyticsPage() {
   });
   const ai = useQuery({
     queryKey: ["analytics-ai", days],
-    queryFn: async ({ signal }) => (await api.get<AiMetrics>("/knowledge/ai/metrics", { params: { days: Math.min(days, 90) }, signal })).data,
+    queryFn: async ({ signal }) => (await api.get<AiMetrics>("/knowledge/ai/metrics", { params: { days: Math.min(days, 365) }, signal })).data,
     ...query
   });
   const automations = useQuery({

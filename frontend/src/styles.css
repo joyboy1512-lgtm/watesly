@@ -325,10 +325,32 @@ button { cursor: pointer; }
   flex-direction: column;
 }
 
-/* Desktop monitors wash #e9edef into the white cards. A slightly deeper canvas keeps the same cool ground the phone already shows. */
+/* Desktop monitors wash #e9edef into the white cards. The campaigns canvas (#d7e1e6) is the surface behind cards on every wide light page. Phones and dark mode keep their own ground. */
 @media (min-width: 901px) {
   :root:not([data-theme="dark"]) {
     --bg: #d7e1e6;
+  }
+  :root:not([data-theme="dark"]) .app-content > .page,
+  :root:not([data-theme="dark"]) .page-dashboard,
+  :root:not([data-theme="dark"]) .ai-ops-page {
+    background-color: var(--bg);
+  }
+  :root:not([data-theme="dark"]) .inbox-workspace {
+    background: var(--bg);
+    gap: 12px;
+    padding: 12px;
+  }
+  :root:not([data-theme="dark"]) .inbox-workspace .conversation-column,
+  :root:not([data-theme="dark"]) .inbox-workspace .customer-panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  :root:not([data-theme="dark"]) .inbox-workspace .chat-column {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
   }
 }
 

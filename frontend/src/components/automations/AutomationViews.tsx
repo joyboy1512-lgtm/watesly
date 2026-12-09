@@ -6,6 +6,15 @@ import { getTemplateHeaderInfo, HEADER_FORMAT_LABELS, HEADER_MEDIA_ACCEPT, MEDIA
 import { Badge, Card, DataTable, EmptyState, Kpi, KpiGrid, Note, type Column, type Tone } from "../reports/ReportsKit";
 import { formatDateTime } from "../campaigns/campaignUi";
 
+export type RunStep = {
+  id: string;
+  node_id: string;
+  node_type: string;
+  status: string;
+  error_message: string | null;
+  output: Record<string, unknown> | null;
+};
+
 export type RunRow = {
   id: string;
   status: string;
@@ -14,6 +23,26 @@ export type RunRow = {
   started_at: string | null;
   finished_at: string | null;
   created_at: string;
+  steps?: RunStep[];
+};
+
+export type DeliveryNumber = {
+  to: string;
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  replied: number;
+  failure_reasons: string[];
+};
+
+export type DeliveryReport = {
+  attributed: boolean;
+  reason?: string;
+  sent?: number;
+  replied?: number;
+  reply_rate?: number | null;
+  numbers: DeliveryNumber[];
 };
 
 type Tag = { id: string; name: string };
@@ -159,11 +188,15 @@ export function FlowCanvas({
 export function RunLog({
   runs,
   nodes,
-  loading
+  loading,
+  canCancel,
+  onCancel
 }: {
   runs: RunRow[];
   nodes: AutomationNode[];
   loading?: boolean;
+  canCancel?: boolean;
+  onCancel?: (runId: string) => void;
 }) {
   const { t } = useTranslation();
   const columns: Column<RunRow>[] = [
@@ -200,14 +233,47 @@ export function RunLog({
         const at = row.current_node_id
           ? t("automationUi.runs.atNode", { label: String(node?.data.label || row.current_node_id) })
           : null;
+        const recorded = (row.steps ?? [])
+          .filter((step) => step.status === "failed" || step.status === "skipped")
+          .map((step) => step.error_message)
+          .filter((item): item is string => Boolean(item?.trim()));
+        const stepReason = recorded[0] ?? null;
         return (
           <span className="au-run-reason">
-            <span>{reason ?? t("automationUi.runs.none")}</span>
+            <span>{reason ?? stepReason ?? t("automationUi.runs.none")}</span>
             {at && <small>{at}</small>}
+            {(row.steps ?? []).length > 0 && (
+              <ol className="au-sim">
+                {row.steps?.map((step) => {
+                  const node = nodes.find((item) => item.id === step.node_id);
+                  const label = String(node?.data.label || step.node_type);
+                  return (
+                    <li key={step.id}>
+                      {label} · {t(`automationUi.runStatus.${step.status}`, { defaultValue: step.status })}
+                      {step.error_message ? ` — ${step.error_message}` : ""}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </span>
         );
       }
-    }
+    },
+    ...(canCancel
+      ? [{
+          id: "cancel",
+          label: t("automationUi.runs.cancelOne"),
+          render: (row: RunRow) =>
+            row.status === "queued" || row.status === "running" || row.status === "waiting" ? (
+              <button type="button" className="cmp-link-button" onClick={() => onCancel?.(row.id)}>
+                {t("automationUi.runs.cancelOne")}
+              </button>
+            ) : (
+              <span className="rp-muted">—</span>
+            )
+        } satisfies Column<RunRow>]
+      : [])
   ];
   return (
     <Card title={t("automationUi.sections.runs")} flush>
@@ -243,7 +309,7 @@ export function NodeInspector({
   const approved = templates.filter((item) => item.status === "approved");
   const selectedTemplate = node.type === "send_template" ? approved.find((item) => item.id === value("template_id")) ?? null : null;
   const header = getTemplateHeaderInfo(selectedTemplate?.components);
-  const storedOnly = node.type === "http_request" || node.type === "set_lifecycle" || node.type === "collect_input" || node.type === "stop";
+  const storedOnly = node.type === "stop";
   return (
     <div className="au-editor">
       <label className="au-field">
@@ -446,6 +512,44 @@ export function NodeInspector({
           <input value={value("url")} dir="ltr" onChange={(event) => onChange({ url: event.target.value })} />
         </label>
       )}
+      {node.type === "http_request" && (
+        <>
+          <label className="au-field">
+            <span>{f("method")}</span>
+            <select value={value("method") || "POST"} onChange={(event) => onChange({ method: event.target.value })}>
+              {["GET", "POST", "PUT", "PATCH", "DELETE"].map((method) => (
+                <option key={method} value={method}>{method}</option>
+              ))}
+            </select>
+          </label>
+          <label className="au-field">
+            <span>{f("https")}</span>
+            <input value={value("url")} dir="ltr" onChange={(event) => onChange({ url: event.target.value })} />
+          </label>
+        </>
+      )}
+      {node.type === "set_lifecycle" && (
+        <label className="au-field">
+          <span>{f("targetStage")}</span>
+          <select value={value("lifecycle_stage") || "lead"} onChange={(event) => onChange({ lifecycle_stage: event.target.value })}>
+            {["lead", "qualified", "proposal", "won", "customer", "lost", "churned"].map((stage) => (
+              <option key={stage} value={stage}>{t(`automationUi.stages.${stage}`, { defaultValue: stage })}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {node.type === "collect_input" && (
+        <>
+          <label className="au-field">
+            <span>{f("prompt")}</span>
+            <textarea value={value("prompt_text")} onChange={(event) => onChange({ prompt_text: event.target.value })} />
+          </label>
+          <label className="au-field">
+            <span>{f("fieldKey")}</span>
+            <input value={value("field_key")} dir="ltr" onChange={(event) => onChange({ field_key: event.target.value })} />
+          </label>
+        </>
+      )}
       {storedOnly && nodeFacts(node).length > 0 && (
         <div>
           <p className="rp-muted">{f("stored")}</p>
@@ -457,6 +561,37 @@ export function NodeInspector({
         </div>
       )}
     </div>
+  );
+}
+
+export function DeliveryLog({ delivery, loading }: { delivery?: DeliveryReport; loading?: boolean }) {
+  const { t } = useTranslation();
+  const columns: Column<DeliveryNumber>[] = [
+    { id: "to", label: t("automationUi.delivery.to"), primary: true, render: (row) => <span dir="ltr">{row.to}</span> },
+    { id: "sent", label: t("automationUi.delivery.sent"), num: true, render: (row) => row.sent },
+    { id: "delivered", label: t("automationUi.delivery.delivered"), num: true, render: (row) => row.delivered },
+    { id: "read", label: t("automationUi.delivery.read"), num: true, render: (row) => row.read },
+    { id: "failed", label: t("automationUi.delivery.failed"), num: true, render: (row) => row.failed },
+    { id: "replied", label: t("automationUi.delivery.replied"), num: true, render: (row) => row.replied },
+    {
+      id: "reasons",
+      label: t("automationUi.delivery.reasons"),
+      render: (row) => row.failure_reasons.length ? row.failure_reasons.join(" · ") : "—"
+    }
+  ];
+  return (
+    <Card title={t("automationUi.delivery.title")} flush>
+      {loading ? (
+        <Note>{t("automationUi.loading")}</Note>
+      ) : !delivery?.attributed ? (
+        <Note>{t(delivery?.reason === "no_automation_messages" ? "automationUi.delivery.unavailable" : "automationUi.delivery.empty")}</Note>
+      ) : (
+        <>
+          {delivery.reply_rate != null && <Note>{t("automationUi.delivery.replyRate", { rate: delivery.reply_rate })}</Note>}
+          <DataTable rows={delivery.numbers} columns={columns} rowKey={(row) => row.to} emptyLabel={t("automationUi.delivery.empty")} />
+        </>
+      )}
+    </Card>
   );
 }
 

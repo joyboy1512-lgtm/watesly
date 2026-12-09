@@ -1,6 +1,6 @@
 import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { AUTOMATION_TEMPLATES } from "../lib/automationTemplates";
 import { ruleFacts } from "../lib/automationFlow";
@@ -11,7 +11,7 @@ import type { Automation, AutomationEdge, AutomationNode } from "../types/automa
 import { CIcon } from "../components/campaigns/CampaignIcons";
 import { formatDateTime } from "../components/campaigns/campaignUi";
 import { Badge, Card, DataTable, ErrorState, Kpi, KpiGrid, Note, type Column } from "../components/reports/ReportsKit";
-import { EmptyRules, FlowCanvas, NodeInspector, RunLog, StatCards, statusTone } from "../components/automations/AutomationViews";
+import { DeliveryLog, EmptyRules, FlowCanvas, NodeInspector, RunLog, StatCards, statusTone } from "../components/automations/AutomationViews";
 import "../components/campaigns/campaigns.css";
 import "../components/reports/reports.css";
 import "../components/automations/automation.css";
@@ -21,6 +21,14 @@ type Tag = { id: string; name: string };
 type Team = { id: string; name: string };
 type WhatsAppAccount = { id: string; display_phone_number: string; verified_name: string | null };
 type Template = { id: string; name: string; status: string; components: TemplateComponent[] | null };
+type AutomationRunStep = {
+  id: string;
+  node_id: string;
+  node_type: string;
+  status: string;
+  error_message: string | null;
+  output: Record<string, unknown> | null;
+};
 type AutomationRun = {
   id: string;
   status: string;
@@ -29,6 +37,23 @@ type AutomationRun = {
   started_at: string | null;
   finished_at: string | null;
   created_at: string;
+  steps?: AutomationRunStep[];
+};
+type AutomationDelivery = {
+  attributed: boolean;
+  reason?: string;
+  sent?: number;
+  replied?: number;
+  reply_rate?: number | null;
+  numbers: Array<{
+    to: string;
+    sent: number;
+    delivered: number;
+    read: number;
+    failed: number;
+    replied: number;
+    failure_reasons: string[];
+  }>;
 };
 type AutomationStats = {
   total_runs: number;
@@ -176,12 +201,16 @@ export default function AutomationsPage() {
     queryFn: async () => (await api.get<AutomationStats>(`/automations/${selectedId}/stats`)).data,
     enabled: Boolean(selectedId)
   });
-  const listStats = useQueries({
-    queries: (automations.data ?? []).map((item) => ({
-      queryKey: ["automation-stats", item.id],
-      queryFn: async () => (await api.get<AutomationStats>(`/automations/${item.id}/stats`)).data,
-      staleTime: 20_000
-    }))
+  const me = useQuery({
+    queryKey: ["auth-me"],
+    queryFn: async () => (await api.get<{ permissions?: string[] }>("/auth/me")).data,
+    staleTime: 60_000
+  });
+  const canEdit = (me.data?.permissions ?? []).includes("automations.edit");
+  const delivery = useQuery({
+    queryKey: ["automation-delivery", selectedId],
+    queryFn: async () => (await api.get<AutomationDelivery>(`/automations/${selectedId}/delivery`)).data,
+    enabled: Boolean(selectedId)
   });
 
   const selectedAutomation = useMemo(
@@ -189,15 +218,6 @@ export default function AutomationsPage() {
     [automations.data, selectedId]
   );
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? null;
-  const lastRunAt = useMemo(() => {
-    const map = new Map<string, string | null | undefined>();
-    (automations.data ?? []).forEach((item, index) => {
-      const query = listStats[index];
-      map.set(item.id, query?.isLoading ? undefined : query?.data?.last_run_at ?? null);
-    });
-    return map;
-  }, [automations.data, listStats]);
-
   const rows = (automations.data ?? []).filter((item) => !statusFilter || item.status === statusFilter);
   const counts = {
     total: automations.data?.length ?? 0,
@@ -461,6 +481,17 @@ export default function AutomationsPage() {
     }
   }
 
+  async function cancelRun(runId: string) {
+    try {
+      await api.post(`/automations/runs/${runId}/cancel`);
+      await client.invalidateQueries({ queryKey: ["automation-runs", selectedId] });
+      await client.invalidateQueries({ queryKey: ["automations"] });
+      toastStore.getState().show(t("automationUi.toast.cancelled"), "success");
+    } catch {
+      toastStore.getState().show(t("automationUi.toast.cancelFailed"), "error");
+    }
+  }
+
   const columns: Column<Automation>[] = [
     {
       id: "name",
@@ -483,12 +514,8 @@ export default function AutomationsPage() {
     {
       id: "last",
       label: t("automationUi.lastRun"),
-      sort: (row) => lastRunAt.get(row.id) ?? "",
-      render: (row) => {
-        const value = lastRunAt.get(row.id);
-        if (value === undefined) return t("automationUi.loading");
-        return value ? formatDateTime(value) : t("automationUi.noRun");
-      }
+      sort: (row) => row.last_run_at ?? "",
+      render: (row) => (row.last_run_at ? formatDateTime(row.last_run_at) : t("automationUi.noRun"))
     },
     {
       id: "version",
@@ -744,7 +771,14 @@ export default function AutomationsPage() {
                   <Kpi icon="clock" tone="blue" label={t("automationUi.stats.duration")} value={stats.data?.avg_duration_seconds ?? null} loading={stats.isLoading} />
                   <Kpi icon="alert" tone="red" label={t("automationUi.stats.failed")} value={stats.data?.by_status.failed ?? 0} loading={stats.isLoading} />
                 </KpiGrid>
-                <RunLog runs={runs.data ?? []} nodes={nodes} loading={runs.isLoading} />
+                <RunLog
+                  runs={runs.data ?? []}
+                  nodes={nodes}
+                  loading={runs.isLoading}
+                  canCancel={canEdit}
+                  onCancel={(runId) => void cancelRun(runId)}
+                />
+                <DeliveryLog delivery={delivery.data} loading={delivery.isLoading} />
               </>
             )}
           </div>

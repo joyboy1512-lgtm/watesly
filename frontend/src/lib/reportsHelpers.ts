@@ -108,7 +108,7 @@ export const REPORT_TABS: ReportTab[] = [
     id: "ai",
     icon: "layers",
     views: [
-      { id: "ai", period: "rolling", maxDays: 90, exports: [] },
+      { id: "ai", period: "range", exports: [] },
       { id: "automations", period: "rolling", exports: [current("/reports/automations/export", true)] },
       { id: "quickReplies", period: "none", exports: [current("/reports/quick-replies/export", false)] },
       { id: "knowledge", period: "none", exports: [current("/reports/knowledge/export", false)] },
@@ -165,6 +165,8 @@ export type ReportFilters = {
   dateTo: string;
   compare: boolean;
   channelId: string;
+  teamId: string;
+  memberId: string;
   campaignStatus: string;
   campaignSearch: string;
 };
@@ -175,6 +177,8 @@ export const DEFAULT_REPORT_FILTERS: ReportFilters = {
   dateTo: "",
   compare: false,
   channelId: "",
+  teamId: "",
+  memberId: "",
   campaignStatus: "",
   campaignSearch: ""
 };

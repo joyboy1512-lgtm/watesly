@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -42,6 +43,31 @@ from app.services.campaigns import (
 
 router = APIRouter()
 
+
+async def report_filters(
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    channel_id: UUID | None = None,
+    team_id: UUID | None = None,
+    membership_id: UUID | None = None,
+) -> dict:
+    return {
+        "date_from": date_from,
+        "date_to": date_to,
+        "channel_id": channel_id,
+        "team_id": team_id,
+        "membership_id": membership_id,
+    }
+
+
+async def _report_scope(db: AsyncSession, context: AuthContext, days: int, filters: dict):
+    from app.services.analytics_depth import load_report_scope
+
+    try:
+        return await load_report_scope(db, account_id=context.account_id, days=days, **filters)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
 XLSX_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -79,10 +105,12 @@ async def _build_export(
 @router.get("/overview")
 async def get_reports_overview(
     days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(report_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await overview_enhanced(db, account_id=context.account_id, days=days)
+    scope = await _report_scope(db, context, days, filters)
+    return await overview_enhanced(db, account_id=context.account_id, days=days, scope=scope)
 
 
 @router.get("/customers")
@@ -117,21 +145,25 @@ async def get_engagement_report(
 @router.get("/campaigns")
 async def get_campaigns_report(
     days: int = Query(30, ge=1, le=365),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(50, ge=1, le=1000),
+    filters: dict = Depends(report_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await campaigns_report(db, account_id=context.account_id, days=days, limit=limit)
+    scope = await _report_scope(db, context, days, filters)
+    return await campaigns_report(db, account_id=context.account_id, days=days, limit=limit, scope=scope)
 
 
 @router.get("/conversations")
 async def get_conversations_report(
     days: int = Query(30, ge=1, le=365),
     limit: int = Query(50, ge=1, le=200),
+    filters: dict = Depends(report_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await conversations_report(db, account_id=context.account_id, days=days, limit=limit)
+    scope = await _report_scope(db, context, days, filters)
+    return await conversations_report(db, account_id=context.account_id, days=days, limit=limit, scope=scope)
 
 
 @router.get("/inactivity")
@@ -182,10 +214,12 @@ async def get_compliance_report(
 @router.get("/team")
 async def get_team_report(
     days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(report_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await team_report(db, account_id=context.account_id, days=days)
+    scope = await _report_scope(db, context, days, filters)
+    return await team_report(db, account_id=context.account_id, days=days, scope=scope)
 
 
 @router.get("/automations")
@@ -218,10 +252,12 @@ async def get_campaign_roi_report(
 @router.get("/executive")
 async def get_executive_summary(
     days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(report_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await executive_summary_report(db, account_id=context.account_id, days=days)
+    scope = await _report_scope(db, context, days, filters)
+    return await executive_summary_report(db, account_id=context.account_id, days=days, scope=scope)
 
 
 @router.get("/audit")
