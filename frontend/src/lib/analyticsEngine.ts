@@ -294,3 +294,104 @@ export function buildAdvisor(input: AdvisorInput): Finding[] {
   const rest = ranked.filter((item) => item.severity !== "critical");
   return [...critical, ...rest].slice(0, 8);
 }
+
+export type DataQuality = "measured" | "partial" | "missing";
+
+export type DocumentedInsight = {
+  id: string;
+  change: number | null;
+  affected: number;
+  quality: DataQuality;
+  sample: number | null;
+  /** A possible reading of the number. Never a proven cause. */
+  factor: boolean;
+  metric: string;
+  params: Record<string, string | number>;
+  campaignId?: string;
+};
+
+export type InsightSource = {
+  changes: ChangeRow[];
+  slaBreaches: number | null;
+  waiting: number | null;
+  delivery: { sent: number; failed: number; rate: number | null } | null;
+  weakestRead: { id: string; name: string; sent: number; readRate: number | null } | null;
+  sampleDays: number;
+};
+
+/** Rank recorded changes ahead of partial snapshots. Missing inputs are left out. */
+export function buildDocumentedInsights(source: InsightSource): DocumentedInsight[] {
+  const rows: DocumentedInsight[] = [];
+  for (const row of source.changes) {
+    if (row.change == null || row.change === 0) continue;
+    rows.push({
+      id: row.key,
+      change: row.change,
+      affected: row.current,
+      quality: "measured",
+      sample: source.sampleDays,
+      factor: false,
+      metric: row.key,
+      params: { change: Math.abs(row.change), affected: row.current, direction: row.direction }
+    });
+  }
+  if (source.delivery && source.delivery.sent >= MIN_CAMPAIGN_SENDS && source.delivery.rate != null && source.delivery.rate < 90) {
+    rows.push({
+      id: "delivery",
+      change: null,
+      affected: source.delivery.failed,
+      quality: "measured",
+      sample: source.delivery.sent,
+      factor: true,
+      metric: "delivery",
+      params: { rate: source.delivery.rate, failed: source.delivery.failed, sent: source.delivery.sent }
+    });
+  }
+  if (source.weakestRead && source.weakestRead.sent >= MIN_CAMPAIGN_SENDS && source.weakestRead.readRate != null) {
+    rows.push({
+      id: "weakRead",
+      change: null,
+      affected: source.weakestRead.sent,
+      quality: "measured",
+      sample: source.weakestRead.sent,
+      factor: true,
+      metric: "read",
+      campaignId: source.weakestRead.id,
+      params: { name: source.weakestRead.name, rate: source.weakestRead.readRate, sent: source.weakestRead.sent }
+    });
+  }
+  if ((source.slaBreaches ?? 0) > 0) {
+    rows.push({
+      id: "sla",
+      change: null,
+      affected: source.slaBreaches ?? 0,
+      quality: "partial",
+      sample: null,
+      factor: false,
+      metric: "sla",
+      params: { count: source.slaBreaches ?? 0 }
+    });
+  }
+  if ((source.waiting ?? 0) > 0) {
+    rows.push({
+      id: "waiting",
+      change: null,
+      affected: source.waiting ?? 0,
+      quality: "partial",
+      sample: null,
+      factor: false,
+      metric: "waiting",
+      params: { count: source.waiting ?? 0 }
+    });
+  }
+  return rankDocumentedInsights(rows);
+}
+
+export function rankDocumentedInsights(rows: DocumentedInsight[]): DocumentedInsight[] {
+  const weight = (row: DocumentedInsight) => {
+    const quality = row.quality === "measured" ? 2 : row.quality === "partial" ? 1 : 0;
+    const magnitude = row.change == null ? (row.quality === "measured" ? 25 : 0) : Math.abs(row.change);
+    return quality * 1_000_000 + magnitude * 1_000 + row.affected;
+  };
+  return [...rows].filter((row) => row.quality !== "missing").sort((a, b) => weight(b) - weight(a)).slice(0, 3);
+}

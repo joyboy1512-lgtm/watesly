@@ -220,6 +220,53 @@ export const analyticsUiAr = {
     agent_slow: { title: "موظفون يحتاجون دعم", message: "أبطأ رد: {{names}}." },
     top_agent: { title: "أفضل أداء", message: "{{name}} CSAT {{score}} — أعلى تقييم." },
     all_good: { title: "الأداء مستقر", message: "لا توجد تنبيهات حرجة في هذه الفترة." }
+  },
+  documented: {
+    title: "أهم الملاحظات الموثّقة",
+    empty: "لا تغيّر موثّق يكفي لعرضه. غياب البيانات يبقى ظاهراً ولا يُحوَّل إلى ملاحظة.",
+    evidence: "الدليل",
+    period: "الفترة",
+    previous: "الفترة المرجعية",
+    channels: "القنوات",
+    teams: "الفرق",
+    hours: "الساعات",
+    sample: "حجم العيّنة",
+    all: "الكل",
+    none: "غير متاح",
+    quality: { measured: "مقاس", partial: "لقطة جزئية", missing: "البيانات غير موجودة" },
+    possible: "تفسير محتمل، وليس سبباً مثبتاً.",
+    recorded: "رقم مسجّل. ليس تفسيراً للسبب.",
+    action: "الإجراء المقترح",
+    success: "مؤشر النجاح",
+    mark: "سجّل أن التوصية طُبّقت",
+    marked: "سُجّل التطبيق",
+    clear: "إلغاء التسجيل",
+    before: "قبل التسجيل",
+    after: "بعد التسجيل",
+    volume: "حجم النشاط",
+    partialWindow: "النافذة بعد التسجيل أقصر، لذلك لا تُعاد النسبة على فترة كاملة.",
+    notCause: "الفرق بين النافذتين ليس أثراً مثبتاً للتوصية.",
+    noTrack: "لا وقت تطبيق مسجّل بعد، لذلك لا تُعرض متابعة قبل وبعد.",
+    items: {
+      messages_outbound: { title: "الرسائل الصادرة تغيّرت {{change}}%", body: "المتأثر {{affected}}. هذا فرق الفترة، لا سبب.", action: "راجع ما أُرسل في الفترة نفسها.", success: "استقرار أو عودة الرسائل الصادرة مع بقاء حجم النشاط ظاهراً." },
+      messages_inbound: { title: "الرسائل الواردة تغيّرت {{change}}%", body: "المتأثر {{affected}}.", action: "راجع القنوات والساعات التي تغيّر فيها الوارد.", success: "اتجاه الوارد في نافذة قابلة للمقارنة." },
+      conversations: { title: "المحادثات الجديدة تغيّرت {{change}}%", body: "المتأثر {{affected}}.", action: "افتح تقرير المحادثات بنفس الفترة والفلاتر.", success: "عدد المحادثات الجديدة في نافذة مساوية." },
+      new_contacts: { title: "العملاء الجدد تغيّروا {{change}}%", body: "المتأثر {{affected}}.", action: "راجع مصدر العملاء في الفترة نفسها.", success: "عدد العملاء الجدد دون اختراع مصدر." },
+      delivery: { title: "تسليم أقل من 90% على عيّنة كافية", body: "أُرسل {{sent}} وفشل {{failed}}. المعدل {{rate}}%.", action: "راجع أسباب الفشل المسجّلة لهذه الحملة أو الفترة.", success: "معدل التسليم على نفس تعريف المُسلّمة ÷ المُرسلة." },
+      weakRead: { title: "أضعف قراءة في العيّنة الكافية: {{name}}", body: "القراءة {{rate}}% بعد {{sent}} رسالة. هذا ليس معدل رد، لأن الرد غير محفوظ.", action: "افتح تحليل الحملة وقارنها بما يشابهها إن وُجد.", success: "معدل القراءة على نفس الأساس، مع بقاء الرد غير متاح إن لم يُحفظ." },
+      sla: { title: "{{count}} تجاوز للمهلة في اللقطة الحالية", body: "هذا رقم مفتوح الآن وليس متوسط الفترة.", action: "افتح السجلات المصرح بها في تقرير المحادثات.", success: "انخفاض عدد التجاوز المفتوح، مع الإبقاء على تعريف المهلة." },
+      waiting: { title: "{{count}} بانتظار الفريق الآن", body: "لقطة حالية، وليست معدل الفترة.", action: "افصل انتظار الإسناد عن انتظار الرد في تقرير المحادثات.", success: "انخفاض الانتظار الحالي دون خلط الحالتين." }
+    }
+  },
+  focus: {
+    title: "تحليل الحملة",
+    back: "العودة إلى تقرير الحملة",
+    replyMissing: "لا رد منسوب. أقرب إشارة محفوظة هي القراءة، وأساسها المقروء ÷ المُسلّم.",
+    kept: "الحملة والفترة والقناة تبقى في الرابط عند الذهاب والعودة.",
+    similar: "حملات مشابهة",
+    similarMissing: "لا بيانات كافية لمقارنة حملات مشابهة.",
+    weak: "هذه أضعف قراءة بين المشابه المتاح.",
+    notWeak: "هناك حملة مشابهة قراءتها أقل. الضعف هنا نسبي للعيّنة فقط."
   }
 };
 
@@ -445,5 +492,52 @@ export const analyticsUiEn: typeof analyticsUiAr = {
     agent_slow: { title: "Agents who need support", message: "Slowest replies: {{names}}." },
     top_agent: { title: "Strongest recorded score", message: "{{name}} CSAT {{score}}, the highest score." },
     all_good: { title: "Performance is steady", message: "There are no critical notices in this period." }
+  },
+  documented: {
+    title: "Top documented notes",
+    empty: "No documented change is large enough to show. Missing data stays visible and is not turned into a note.",
+    evidence: "Evidence",
+    period: "Period",
+    previous: "Reference period",
+    channels: "Channels",
+    teams: "Teams",
+    hours: "Hours",
+    sample: "Sample size",
+    all: "All",
+    none: "Unavailable",
+    quality: { measured: "Measured", partial: "Partial snapshot", missing: "Data is missing" },
+    possible: "A possible reading, not a proven cause.",
+    recorded: "A recorded figure. Not an explanation of the cause.",
+    action: "Suggested action",
+    success: "Success indicator",
+    mark: "Record that the recommendation was applied",
+    marked: "Application recorded",
+    clear: "Clear the record",
+    before: "Before the record",
+    after: "After the record",
+    volume: "Activity volume",
+    partialWindow: "The window after the record is shorter, so the figure is not stretched to a full period.",
+    notCause: "The difference between the windows is not a proven effect of the recommendation.",
+    noTrack: "No application time is recorded yet, so before and after are not shown.",
+    items: {
+      messages_outbound: { title: "Outbound messages changed {{change}}%", body: "Affected {{affected}}. This is the period difference, not a cause.", action: "Review what was sent in the same period.", success: "Outbound volume settling, with activity volume still shown." },
+      messages_inbound: { title: "Inbound messages changed {{change}}%", body: "Affected {{affected}}.", action: "Review the channels and hours where inbound changed.", success: "Inbound direction on a comparable window." },
+      conversations: { title: "New conversations changed {{change}}%", body: "Affected {{affected}}.", action: "Open the conversation report for the same period and filters.", success: "New conversations on an equal window." },
+      new_contacts: { title: "New contacts changed {{change}}%", body: "Affected {{affected}}.", action: "Review the stored contact source for the same period.", success: "New contacts, without inventing a source." },
+      delivery: { title: "Delivery under 90% on a large enough sample", body: "{{sent}} sent and {{failed}} failed. The rate is {{rate}}%.", action: "Review the stored failure reasons for this period.", success: "Delivery rate on delivered ÷ sent." },
+      weakRead: { title: "Weakest read in the large enough sample: {{name}}", body: "Read {{rate}}% after {{sent}} messages. This is not a reply rate, because replies are not stored.", action: "Open the campaign analysis and compare similar campaigns when they exist.", success: "Read rate on the same basis, with reply left unavailable." },
+      sla: { title: "{{count}} open breaches in the current snapshot", body: "This is the open count, not the period average.", action: "Open the authorized records in the conversation report.", success: "Fewer open breaches, using the same time-limit definition." },
+      waiting: { title: "{{count}} waiting on the team right now", body: "A current snapshot, not a period rate.", action: "Separate waiting for assignment from waiting for a reply in the conversation report.", success: "A lower current wait, without mixing the two states." }
+    }
+  },
+  focus: {
+    title: "Campaign analysis",
+    back: "Back to the campaign report",
+    replyMissing: "No attributed reply. The nearest stored signal is read rate: read ÷ delivered.",
+    kept: "The campaign, period, and channel stay in the link both ways.",
+    similar: "Similar campaigns",
+    similarMissing: "Not enough data to compare similar campaigns.",
+    weak: "This is the weakest read among the similar campaigns available.",
+    notWeak: "A similar campaign has a lower read rate. Weakness here is only relative to this sample."
   }
 };
