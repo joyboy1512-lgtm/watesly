@@ -47,7 +47,8 @@ export const automationUiAr = {
   },
   kpis: { total: "القواعد", active: "نشطة", paused: "موقوفة", draft: "مسودات" },
   status: { draft: "مسودة", active: "نشطة", paused: "موقوفة", archived: "مؤرشفة" },
-  runStatus: { queued: "بالطابور", running: "قيد التشغيل", waiting: "انتظار مجدول", succeeded: "نجح", failed: "فشل", stopped: "متوقف" },
+  runStatus: { queued: "بالطابور", running: "قيد التشغيل", waiting: "انتظار مجدول", succeeded: "نجح", failed: "فشل", stopped: "متوقف", skipped: "تم تجاوزه" },
+  stages: { lead: "عميل محتمل", qualified: "مؤهل", proposal: "عرض", won: "رابح", customer: "عميل", lost: "خاسر", churned: "متوقف" },
   runs: {
     empty: "لا توجد عمليات تشغيل بعد.",
     status: "النتيجة",
@@ -57,7 +58,21 @@ export const automationUiAr = {
     atNode: "توقف عند «{{label}}»",
     none: "لا سبب مسجّل لهذه العملية",
     cancel: "تم طلب الإيقاف",
-    note: "يظهر هنا ناتج كل تشغيل وسبب الفشل أو الإيقاف إذا كان مكتوباً في السجل. نتيجة كل عقدة على حدة غير مُعادة في هذه الواجهة."
+    cancelOne: "إلغاء هذا التشغيل",
+    note: "كل خطوة تظهر بحالتها. سبب الفشل أو التجاوز يظهر فقط إذا كتبه التشغيل فعلياً."
+  },
+  delivery: {
+    title: "تسليم الرسائل المنسوبة",
+    empty: "لا رسائل منسوبة لهذه الأتمتة بعد. لا يُعرض معدل رد بلا رسالة مسجّلة.",
+    unavailable: "لا يمكن إسناد التسليم: التشغيلات لم تحفظ معرّف رسالة.",
+    to: "الرقم",
+    sent: "أُرسل",
+    delivered: "وصل",
+    read: "قُرئ",
+    failed: "فشل",
+    replied: "رد",
+    reasons: "سبب الفشل المسجّل",
+    replyRate: "نسبة الرد من الرسائل المرسلة: {{rate}}%"
   },
   stats: { total: "التشغيلات", success: "نسبة النجاح", duration: "متوسط المدة (ث)", failed: "فشل" },
   triggers: {
@@ -166,6 +181,9 @@ export const automationUiAr = {
     dealStage: "المرحلة",
     amount: "المبلغ",
     https: "رابط HTTPS",
+    method: "طريقة الطلب",
+    prompt: "نص السؤال",
+    fieldKey: "حقل الإجابة",
     hoursHint: "يفرّع المسار حسب ساعات عمل الوكيل. يمكن تجاوزها بحقل JSON اختياري محفوظ مع العقدة.",
     stored: "قيمة محفوظة غير قابلة للتعديل من هذه الشاشة"
   },
@@ -188,6 +206,8 @@ export const automationUiAr = {
     simulateFailed: "تعذر تشغيل المحاكاة.",
     testFailed: "تعذر تشغيل التجربة.",
     testStarted: "بدأت تجربة الأتمتة — راجع سجل التشغيل.",
+    cancelled: "طُلب إلغاء هذا التشغيل.",
+    cancelFailed: "تعذر إلغاء التشغيل.",
     uploaded: "تم رفع الملف.",
     uploadFailed: "تعذر رفع الملف.",
     publishHint: "تحقق من ربط العُقد ووجود محفّز واحد ومسارات كاملة."
@@ -271,7 +291,8 @@ export const automationUiEn: typeof automationUiAr = {
   },
   kpis: { total: "Rules", active: "Active", paused: "Paused", draft: "Drafts" },
   status: { draft: "Draft", active: "Active", paused: "Paused", archived: "Archived" },
-  runStatus: { queued: "Queued", running: "Running", waiting: "Scheduled wait", succeeded: "Succeeded", failed: "Failed", stopped: "Stopped" },
+  runStatus: { queued: "Queued", running: "Running", waiting: "Scheduled wait", succeeded: "Succeeded", failed: "Failed", stopped: "Stopped", skipped: "Skipped" },
+  stages: { lead: "Lead", qualified: "Qualified", proposal: "Proposal", won: "Won", customer: "Customer", lost: "Lost", churned: "Churned" },
   runs: {
     empty: "No runs yet.",
     status: "Result",
@@ -281,7 +302,21 @@ export const automationUiEn: typeof automationUiAr = {
     atNode: "Stopped at “{{label}}”",
     none: "No reason recorded for this run",
     cancel: "Cancellation requested",
-    note: "Each run shows its result and the failure or stop reason when one was stored. Per-step results are not returned by the current log."
+    cancelOne: "Cancel this run",
+    note: "Each step is listed with its status. A failure or skip reason appears only when the run recorded one."
+  },
+  delivery: {
+    title: "Attributed message delivery",
+    empty: "No messages are attributed to this automation yet. A reply rate is not shown without a recorded message.",
+    unavailable: "Delivery cannot be attributed: these runs did not store a message id.",
+    to: "Number",
+    sent: "Sent",
+    delivered: "Delivered",
+    read: "Read",
+    failed: "Failed",
+    replied: "Replied",
+    reasons: "Recorded failure reason",
+    replyRate: "Reply rate of sent messages: {{rate}}%"
   },
   stats: { total: "Runs", success: "Success rate", duration: "Average duration (s)", failed: "Failed" },
   triggers: {
@@ -390,6 +425,9 @@ export const automationUiEn: typeof automationUiAr = {
     dealStage: "Stage",
     amount: "Amount",
     https: "HTTPS URL",
+    method: "Request method",
+    prompt: "Question",
+    fieldKey: "Answer field",
     hoursHint: "Splits the path using the agent’s business hours. An optional JSON field stored on the step can override them.",
     stored: "Saved value. This screen does not edit it."
   },
@@ -412,6 +450,8 @@ export const automationUiEn: typeof automationUiAr = {
     simulateFailed: "Could not run the preview.",
     testFailed: "Could not start the test run.",
     testStarted: "Test run started — see the run log.",
+    cancelled: "Cancellation was requested for this run.",
+    cancelFailed: "Could not cancel the run.",
     uploaded: "File uploaded.",
     uploadFailed: "Could not upload the file.",
     publishHint: "Check that nodes are linked, there is one trigger, and paths are complete."

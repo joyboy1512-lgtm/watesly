@@ -121,7 +121,7 @@ async def agent_performance(
     days: int = 30,
     scope: ReportScope | None = None,
 ) -> list[dict]:
-    since, _, _ = _window(days, scope)
+    since, _, until = _window(days, scope)
     members = list(
         (
             await db.execute(
@@ -162,6 +162,7 @@ async def agent_performance(
                             Conversation.assigned_membership_id == member.id,
                             Conversation.status == ConversationStatus.CLOSED,
                             Conversation.closed_at >= since,
+                            Conversation.closed_at < until,
                         ],
                         scope,
                         channel_column=Conversation.channel_id,
@@ -179,6 +180,7 @@ async def agent_performance(
                                 Conversation.account_id == account_id,
                                 Conversation.assigned_membership_id == member.id,
                                 Conversation.created_at >= since,
+                                Conversation.created_at < until,
                                 Conversation.deleted_at.is_(None),
                             ],
                             scope,
@@ -263,7 +265,7 @@ async def sla_metrics(
     days: int = 7,
     scope: ReportScope | None = None,
 ) -> dict:
-    since, _, _ = _window(days, scope)
+    since, _, until = _window(days, scope)
     conversations = list(
         (
             await db.execute(
@@ -272,6 +274,7 @@ async def sla_metrics(
                         [
                             Conversation.account_id == account_id,
                             Conversation.created_at >= since,
+                            Conversation.created_at < until,
                             Conversation.deleted_at.is_(None),
                         ],
                         scope,

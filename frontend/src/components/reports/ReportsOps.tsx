@@ -27,16 +27,14 @@ import {
   type Column
 } from "./ReportsKit";
 import {
-  SLA_SAMPLE,
   accountTone,
-  deriveTeams,
+  scopeParams,
   useReport,
   type AgentRow,
   type ConversationsReport,
-  type DerivedTeam,
   type ExecutiveReport,
   type OverviewReport,
-  type TeamDef,
+  type ServerTeam,
   type TeamReport,
   type TimeSeries,
   type ViewProps,
@@ -61,12 +59,12 @@ export function OverviewView({ days, filters, timeZone, perms, goTo, onTimeZone 
   const compareDays = Math.min(days * 2, 365);
   const canCompare = filters.compare && days * 2 <= 365;
 
-  const executive = useReport<ExecutiveReport>("/reports/executive", { days });
-  const conversations = useReport<ConversationsReport>("/reports/conversations", { days });
-  const series = useReport<TimeSeries>("/platform/analytics/time-series", { days });
-  const team = useReport<TeamReport>("/reports/team", { days });
+  const scoped = useMemo(() => scopeParams(filters, days, timeZone), [filters, days, timeZone]);
+  const executive = useReport<ExecutiveReport>("/reports/executive", scoped);
+  const conversations = useReport<ConversationsReport>("/reports/conversations", scoped);
+  const series = useReport<TimeSeries>("/platform/analytics/time-series", scoped);
+  const team = useReport<TeamReport>("/reports/team", scoped);
   const whatsapp = useReport<WhatsappReport>("/reports/whatsapp", undefined);
-  const teams = useReport<TeamDef[]>("/assignments/teams", undefined, perms.includes("conversations.view"));
   const overviewDouble = useReport<OverviewReport>("/reports/overview", { days: compareDays }, canCompare);
   const conversationsDouble = useReport<ConversationsReport>("/reports/conversations", { days: compareDays }, canCompare);
 
@@ -101,7 +99,7 @@ export function OverviewView({ days, filters, timeZone, perms, goTo, onTimeZone 
     () => [...(team.data?.agents ?? [])].sort((a, b) => b.closed_conversations - a.closed_conversations || b.open_conversations - a.open_conversations).slice(0, 5),
     [team.data]
   );
-  const derivedTeams = useMemo(() => deriveTeams(teams.data, team.data?.agents), [teams.data, team.data]);
+  const derivedTeams = team.data?.teams ?? [];
 
   if (executive.isError && conversations.isError) return <ErrorState error={executive.error} onRetry={() => void executive.refetch()} />;
 
@@ -119,7 +117,7 @@ export function OverviewView({ days, filters, timeZone, perms, goTo, onTimeZone 
           icon="alert"
           tone="red"
           label={o("slaBreaches")}
-          tip={o("slaBreachesTip", { minutes: slaMinutes, count: SLA_SAMPLE })}
+          tip={o("slaBreachesTip", { minutes: slaMinutes })}
           value={conv?.sla_breaches}
           loading={loadingConv}
           hint={sla?.sla_compliance_pct != null ? `${o("slaCompliance")}: ${formatPercent(sla.sla_compliance_pct)}` : undefined}
@@ -153,8 +151,8 @@ export function OverviewView({ days, filters, timeZone, perms, goTo, onTimeZone 
                 <li key={insight.code} className={`rp-insight tone-${INSIGHT_TONE[insight.level] ?? "blue"}`}>
                   <span className="cmp-dot" />
                   <div>
-                    <strong>{insight.title}</strong>
-                    <p>{insight.message}</p>
+                    <strong>{insight.title_key ? t(insight.title_key, insight.params) : insight.title}</strong>
+                    <p>{insight.message_key ? t(insight.message_key, insight.params) : insight.message}</p>
                     {insight.action_path && (
                       <Link to={insight.action_path} className="cmp-link-button">
                         {t("reportsUi.table.open")}
@@ -210,11 +208,11 @@ export function OverviewView({ days, filters, timeZone, perms, goTo, onTimeZone 
               </button>
             }
           >
-            {teams.isLoading || team.isLoading ? (
+            {team.isLoading ? (
               <SkeletonBlock />
             ) : derivedTeams.length ? (
               <HBars
-                rows={derivedTeams.map((item) => ({ key: item.id, label: item.name, values: [item.closed] }))}
+                rows={derivedTeams.map((item) => ({ key: item.id ?? item.name, label: item.name === "unassigned" ? o("unassigned") : item.name, values: [item.closed] }))}
                 series={[{ label: t("reportsUi.teams.closed"), color: SERIES_COLORS.secondary }]}
                 emptyLabel={o("noAgents")}
                 limit={5}
@@ -276,12 +274,13 @@ function ChannelMiniList({ report, loading }: { report?: WhatsappReport; loading
   );
 }
 
-export function ConversationsStatusView({ days, goTo }: ViewProps) {
+export function ConversationsStatusView({ days, filters, timeZone, goTo }: ViewProps) {
   const { t } = useTranslation();
   const c = (key: string, opts?: Record<string, unknown>) => t(`reportsUi.conversations.${key}`, opts);
   const o = (key: string, opts?: Record<string, unknown>) => t(`reportsUi.overview.${key}`, opts);
-  const report = useReport<ConversationsReport>("/reports/conversations", { days });
-  const team = useReport<TeamReport>("/reports/team", { days });
+  const scoped = useMemo(() => scopeParams(filters, days, timeZone), [filters, days, timeZone]);
+  const report = useReport<ConversationsReport>("/reports/conversations", scoped);
+  const team = useReport<TeamReport>("/reports/team", scoped);
   const [selected, setSelected] = useState<ConversationsReport["sla_breaches"][number] | null>(null);
   const s = report.data?.summary;
   const sla = team.data?.summary;
@@ -307,7 +306,7 @@ export function ConversationsStatusView({ days, goTo }: ViewProps) {
         <Kpi icon="clock" tone="purple" label={o("firstResponse")} tip={o("firstResponseTip")} value={sla ? sla.first_response_avg_minutes : undefined} display={formatMinutes} loading={team.isLoading} />
         <Kpi icon="flag" tone="slate" label={o("resolution")} tip={o("resolutionTip")} value={sla ? sla.resolution_avg_minutes : undefined} display={formatMinutes} loading={team.isLoading} />
         <Kpi icon="checks" tone="cyan" label={o("slaCompliance")} tip={o("slaComplianceTip", { minutes })} value={sla ? sla.sla_compliance_pct : undefined} display={formatPercent} loading={team.isLoading} />
-        <Kpi icon="alert" tone="red" label={o("slaBreaches")} tip={o("slaBreachesTip", { minutes, count: SLA_SAMPLE })} value={s?.sla_breaches} loading={report.isLoading} />
+        <Kpi icon="alert" tone="red" label={o("slaBreaches")} tip={o("slaBreachesTip", { minutes })} value={s?.sla_breaches} loading={report.isLoading} />
       </KpiGrid>
 
       <div className="rp-grid rp-grid-side">
@@ -328,7 +327,7 @@ export function ConversationsStatusView({ days, goTo }: ViewProps) {
         </Card>
         <Card
           title={c("breaches", { minutes })}
-          tip={t("reportsUi.state.sample", { count: SLA_SAMPLE })}
+          tip={t("reportsUi.state.fullPeriod")}
           actions={
             <Link to="/inbox?filter=waiting&needs_reply=1&sla_breached=1" className="cmp-btn cmp-btn-sm cmp-btn-ghost">
               <CIcon name="open" size={14} />
@@ -372,7 +371,7 @@ export function ConversationsStatusView({ days, goTo }: ViewProps) {
             items={[
               { label: t("reportsUi.contacts.phone"), value: <span dir="ltr">{selected.phone}</span> },
               { label: t("reportsUi.contacts.email"), value: selected.email || "—" },
-              { label: c("waiting"), value: formatMinutes(selected.waiting_minutes), tip: o("slaBreachesTip", { minutes, count: SLA_SAMPLE }) },
+              { label: c("waiting"), value: formatMinutes(selected.waiting_minutes), tip: o("slaBreachesTip", { minutes }) },
               { label: c("created"), value: formatDateTime(selected.created_at) }
             ]}
           />
@@ -474,11 +473,12 @@ export function EngagementView({ days }: ViewProps) {
   );
 }
 
-export function AgentsView({ days }: ViewProps) {
+export function AgentsView({ days, filters, timeZone }: ViewProps) {
   const { t } = useTranslation();
   const a = (key: string, opts?: Record<string, unknown>) => t(`reportsUi.agents.${key}`, opts);
   const roleLabel = useRoleLabel();
-  const report = useReport<TeamReport>("/reports/team", { days });
+  const scoped = useMemo(() => scopeParams(filters, days, timeZone), [filters, days, timeZone]);
+  const report = useReport<TeamReport>("/reports/team", scoped);
   const [selected, setSelected] = useState<AgentRow | null>(null);
   const s = report.data?.summary;
   const agents = report.data?.agents ?? [];
@@ -626,16 +626,16 @@ export function AuditView({ days }: ViewProps) {
   );
 }
 
-export function TeamsView({ days }: ViewProps) {
+export function TeamsView({ days, filters, timeZone }: ViewProps) {
   const { t } = useTranslation();
   const tm = (key: string) => t(`reportsUi.teams.${key}`);
-  const teams = useReport<TeamDef[]>("/assignments/teams", undefined);
-  const report = useReport<TeamReport>("/reports/team", { days });
-  const [selected, setSelected] = useState<DerivedTeam | null>(null);
-  const derived = useMemo(() => deriveTeams(teams.data, report.data?.agents), [teams.data, report.data]);
-  const loading = teams.isLoading || report.isLoading;
+  const scoped = useMemo(() => scopeParams(filters, days, timeZone), [filters, days, timeZone]);
+  const report = useReport<TeamReport>("/reports/team", scoped);
+  const [selected, setSelected] = useState<ServerTeam | null>(null);
+  const derived = (report.data?.teams ?? []).map((team) => ({ ...team, id: team.id ?? "unassigned", name: team.name === "unassigned" ? tm("unassigned") : team.name }));
+  const loading = report.isLoading;
 
-  if (teams.isError) return <ErrorState error={teams.error} onRetry={() => void teams.refetch()} />;
+  if (report.isError) return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
   if (!loading && !derived.length) {
     return (
       <EmptyState
@@ -650,7 +650,7 @@ export function TeamsView({ days }: ViewProps) {
     );
   }
 
-  const columns: Column<DerivedTeam>[] = [
+  const columns: Column<(typeof derived)[number]>[] = [
     { id: "name", label: tm("team"), primary: true, render: (row) => row.name, sort: (row) => row.name },
     { id: "members", label: tm("members"), num: true, render: (row) => formatNumber(row.members.length), sort: (row) => row.members.length },
     { id: "open", label: tm("open"), num: true, render: (row) => formatNumber(row.open), sort: (row) => row.open },

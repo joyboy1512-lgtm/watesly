@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.campaign import Campaign
@@ -23,8 +23,9 @@ def _contact_row(contact: Contact) -> dict:
     }
 
 
-async def reports_overview(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    since = datetime.now(UTC) - timedelta(days=days)
+async def reports_overview(db: AsyncSession, *, account_id: UUID, days: int = 30, scope=None) -> dict:
+    since = scope.since if scope is not None else datetime.now(UTC) - timedelta(days=days)
+    until = scope.until if scope is not None else datetime.now(UTC)
 
     total_contacts = int(
         (await db.scalar(select(func.count(Contact.id)).where(
@@ -37,6 +38,7 @@ async def reports_overview(db: AsyncSession, *, account_id: UUID, days: int = 30
             Contact.account_id == account_id,
             Contact.deleted_at.is_(None),
             Contact.created_at >= since,
+            Contact.created_at < until,
         )))
         or 0
     )
@@ -52,7 +54,9 @@ async def reports_overview(db: AsyncSession, *, account_id: UUID, days: int = 30
     engagement = await engagement_report(db, account_id=account_id, days=days, limit=0)
     campaign_count = int(
         (await db.scalar(select(func.count(Campaign.id)).where(
-            Campaign.account_id == account_id, Campaign.created_at >= since
+            Campaign.account_id == account_id,
+            Campaign.created_at >= since,
+            Campaign.created_at < until,
         )))
         or 0
     )
@@ -64,7 +68,7 @@ async def reports_overview(db: AsyncSession, *, account_id: UUID, days: int = 30
         )))
         or 0
     )
-    conv_summary = await conversations_report(db, account_id=account_id, days=days, limit=1)
+    conv_summary = await conversations_report(db, account_id=account_id, days=days, limit=1, scope=scope)
     inactive_summary = await inactivity_report(db, account_id=account_id, inactive_days=days, limit=50)
     return {
         "period_days": days,
@@ -342,25 +346,103 @@ async def engagement_report(
     }
 
 
-async def campaigns_report(db: AsyncSession, *, account_id: UUID, days: int = 30, limit: int = 50) -> dict:
-    from app.services.campaigns import get_campaign_report
+def _campaign_period(account_id: UUID, since: datetime, until: datetime, scope):
+    from app.models.whatsapp_account import WhatsAppAccount
 
-    since = datetime.now(UTC) - timedelta(days=days)
-    campaigns = list(
+    clauses = [
+        Campaign.account_id == account_id,
+        Campaign.created_at >= since,
+        Campaign.created_at < until,
+    ]
+    if scope is not None and scope.channel_id is not None:
+        clauses.append(
+            Campaign.whatsapp_account_id.in_(
+                select(WhatsAppAccount.id).where(
+                    WhatsAppAccount.account_id == account_id,
+                    WhatsAppAccount.channel_id == scope.channel_id,
+                )
+            )
+        )
+    if scope is not None and scope.user_ids is not None:
+        if not scope.user_ids:
+            clauses.append(Campaign.id.is_(None))
+        else:
+            clauses.append(Campaign.created_by_user_id.in_(scope.user_ids))
+    return clauses
+
+
+async def campaigns_report(
+    db: AsyncSession, *, account_id: UUID, days: int = 30, limit: int = 50, scope=None
+) -> dict:
+    from app.services.campaign_reporting import DELIVERED_STATUSES, SENT_STATUSES
+
+    since = scope.since if scope is not None else datetime.now(UTC) - timedelta(days=days)
+    until = scope.until if scope is not None else datetime.now(UTC)
+    period = _campaign_period(account_id, since, until, scope)
+    campaign_count = int((await db.scalar(select(func.count(Campaign.id)).where(*period))) or 0)
+    metrics = (
+        await db.execute(
+            select(
+                func.count(CampaignRecipient.id),
+                func.count(CampaignRecipient.id).filter(CampaignRecipient.status.in_(SENT_STATUSES)),
+                func.count(CampaignRecipient.id).filter(CampaignRecipient.status.in_(DELIVERED_STATUSES)),
+                func.count(CampaignRecipient.id).filter(CampaignRecipient.status == CampaignRecipientStatus.READ.value),
+                func.count(CampaignRecipient.id).filter(CampaignRecipient.status == CampaignRecipientStatus.FAILED.value),
+            )
+            .select_from(Campaign)
+            .outerjoin(CampaignRecipient, CampaignRecipient.campaign_id == Campaign.id)
+            .where(*period)
+        )
+    ).one()
+    recipients, sent, delivered, read, failed = (int(value or 0) for value in metrics)
+    totals = {
+        "campaigns": campaign_count,
+        "recipients": recipients,
+        "sent": sent,
+        "delivered": delivered,
+        "read": read,
+        "failed": failed,
+        "delivery_rate": round(delivered / sent * 100, 1) if sent else None,
+        "read_rate": round(read / delivered * 100, 1) if delivered else None,
+        "counts_match_campaigns_page": True,
+    }
+
+    listed = list(
         (
             await db.execute(
-                select(Campaign)
-                .where(Campaign.account_id == account_id, Campaign.created_at >= since)
-                .order_by(Campaign.created_at.desc())
-                .limit(limit)
+                select(Campaign).where(*period).order_by(Campaign.created_at.desc()).limit(limit)
             )
         ).scalars().all()
     )
-
+    per_campaign = {}
+    if listed:
+        grouped = (
+            await db.execute(
+                select(
+                    CampaignRecipient.campaign_id,
+                    func.count(CampaignRecipient.id),
+                    func.count(CampaignRecipient.id).filter(CampaignRecipient.status.in_(SENT_STATUSES)),
+                    func.count(CampaignRecipient.id).filter(CampaignRecipient.status.in_(DELIVERED_STATUSES)),
+                    func.count(CampaignRecipient.id).filter(CampaignRecipient.status == CampaignRecipientStatus.READ.value),
+                    func.count(CampaignRecipient.id).filter(CampaignRecipient.status == CampaignRecipientStatus.FAILED.value),
+                )
+                .where(CampaignRecipient.campaign_id.in_([item.id for item in listed]))
+                .group_by(CampaignRecipient.campaign_id)
+            )
+        ).all()
+        per_campaign = {
+            campaign_id: {
+                "total": int(total or 0),
+                "sent": int(row_sent or 0),
+                "delivered": int(row_delivered or 0),
+                "read": int(row_read or 0),
+                "failed": int(row_failed or 0),
+            }
+            for campaign_id, total, row_sent, row_delivered, row_read, row_failed in grouped
+        }
     rows = []
-    totals = {"campaigns": 0, "recipients": 0, "sent": 0, "delivered": 0, "read": 0, "failed": 0}
-    for campaign in campaigns:
-        stats = await get_campaign_report(db, account_id=account_id, campaign_id=campaign.id)
+    for campaign in listed:
+        stats = per_campaign.get(campaign.id, {"total": 0, "sent": 0, "delivered": 0, "read": 0, "failed": 0})
         status = campaign.status.value if hasattr(campaign.status, "value") else str(campaign.status)
         rows.append({
             "id": str(campaign.id),
@@ -369,17 +451,6 @@ async def campaigns_report(db: AsyncSession, *, account_id: UUID, days: int = 30
             "created_at": campaign.created_at.isoformat() if campaign.created_at else None,
             **stats,
         })
-        totals["campaigns"] += 1
-        totals["recipients"] += stats["total"]
-        totals["sent"] += stats["sent"]
-        totals["delivered"] += stats["delivered"]
-        totals["read"] += stats["read"]
-        totals["failed"] += stats["failed"]
-
-    delivery_base = max(totals["sent"] + totals["delivered"] + totals["read"], 1)
-    read_base = max(totals["delivered"] + totals["read"], 1)
-    totals["delivery_rate"] = round(((totals["delivered"] + totals["read"]) / delivery_base) * 100, 1)
-    totals["read_rate"] = round((totals["read"] / read_base) * 100, 1)
 
     from app.models.deal import Deal
 
@@ -390,6 +461,7 @@ async def campaigns_report(db: AsyncSession, *, account_id: UUID, days: int = 30
                 select(func.count(Deal.id)).where(
                     Deal.account_id == account_id,
                     Deal.created_at >= since,
+                    Deal.created_at < until,
                     Deal.source.in_(attributed_sources),
                 )
             )
@@ -403,6 +475,7 @@ async def campaigns_report(db: AsyncSession, *, account_id: UUID, days: int = 30
                     Deal.account_id == account_id,
                     Deal.stage == "won",
                     Deal.updated_at >= since,
+                    Deal.updated_at < until,
                     Deal.source.in_(attributed_sources),
                 )
             )
@@ -440,13 +513,32 @@ async def campaigns_report(db: AsyncSession, *, account_id: UUID, days: int = 30
     return {"period_days": days, "summary": totals, "campaigns": rows, "funnel": totals["funnel"]}
 
 
+def _conversation_period(account_id: UUID, since: datetime, until: datetime, scope):
+    clauses = [
+        Conversation.account_id == account_id,
+        Conversation.deleted_at.is_(None),
+        Conversation.created_at >= since,
+        Conversation.created_at < until,
+    ]
+    if scope is not None and scope.channel_id is not None:
+        clauses.append(Conversation.channel_id == scope.channel_id)
+    if scope is not None and scope.membership_ids is not None:
+        if not scope.membership_ids:
+            clauses.append(Conversation.id.is_(None))
+        else:
+            clauses.append(Conversation.assigned_membership_id.in_(scope.membership_ids))
+    return clauses
+
+
 async def conversations_report(
-    db: AsyncSession, *, account_id: UUID, days: int = 30, limit: int = 50, sla_minutes: int = 15
+    db: AsyncSession, *, account_id: UUID, days: int = 30, limit: int = 50, sla_minutes: int = 15, scope=None
 ) -> dict:
-    since = datetime.now(UTC) - timedelta(days=days)
+    since = scope.since if scope is not None else datetime.now(UTC) - timedelta(days=days)
+    until = scope.until if scope is not None else datetime.now(UTC)
     sla_delta = timedelta(minutes=sla_minutes)
 
     base = Conversation.account_id == account_id, Conversation.deleted_at.is_(None)
+    period = _conversation_period(account_id, since, until, scope)
     open_count = int(
         (await db.scalar(select(func.count(Conversation.id)).where(*base, Conversation.status == ConversationStatus.OPEN)))
         or 0
@@ -459,69 +551,55 @@ async def conversations_report(
         (await db.scalar(select(func.count(Conversation.id)).where(*base, Conversation.status == ConversationStatus.CLOSED)))
         or 0
     )
-    period_count = int(
-        (await db.scalar(select(func.count(Conversation.id)).where(*base, Conversation.created_at >= since)))
-        or 0
+    period_count = int((await db.scalar(select(func.count(Conversation.id)).where(*period))) or 0)
+
+    responded = and_(*period, Conversation.first_response_at.is_not(None))
+    avg_first = await db.scalar(
+        select(func.avg(func.extract("epoch", Conversation.first_response_at - Conversation.created_at) / 60.0)).where(*responded)
     )
-
-    period_conversations = list(
-        (
-            await db.execute(
-                select(Conversation)
-                .where(*base, Conversation.created_at >= since)
-                .order_by(Conversation.created_at.desc())
-                .limit(limit * 3)
-            )
-        ).scalars().all()
+    avg_first_response_minutes = round(float(avg_first), 1) if avg_first is not None else None
+    resolved = and_(*period, Conversation.closed_at.is_not(None))
+    avg_resolution = await db.scalar(
+        select(func.avg(func.extract("epoch", Conversation.closed_at - Conversation.created_at) / 60.0)).where(*resolved)
     )
-
-    with_first_response = [c for c in period_conversations if c.first_response_at]
-    avg_first_response_minutes = None
-    if with_first_response:
-        deltas = [
-            (c.first_response_at - c.created_at).total_seconds() / 60
-            for c in with_first_response
-            if c.first_response_at and c.created_at
-        ]
-        avg_first_response_minutes = round(sum(deltas) / len(deltas), 1) if deltas else None
-
-    closed_in_period = [c for c in period_conversations if c.closed_at]
-    avg_resolution_minutes = None
-    if closed_in_period:
-        deltas = [
-            (c.closed_at - c.created_at).total_seconds() / 60
-            for c in closed_in_period
-            if c.closed_at and c.created_at
-        ]
-        avg_resolution_minutes = round(sum(deltas) / len(deltas), 1) if deltas else None
+    avg_resolution_minutes = round(float(avg_resolution), 1) if avg_resolution is not None else None
 
     now = datetime.now(UTC)
-    sla_breach_count = 0
+    late_reply = and_(
+        Conversation.first_response_at.is_not(None),
+        Conversation.first_response_at - Conversation.created_at > sla_delta,
+    )
+    still_waiting = and_(
+        Conversation.first_response_at.is_(None),
+        Conversation.status.in_([ConversationStatus.OPEN, ConversationStatus.PENDING]),
+        Conversation.created_at <= now - sla_delta,
+    )
+    breach_clause = and_(*period, or_(late_reply, still_waiting))
+    sla_breach_count = int((await db.scalar(select(func.count(Conversation.id)).where(breach_clause))) or 0)
+
     sla_breaches: list[dict] = []
-    for conv in period_conversations:
-        breached = False
-        response_minutes = None
-        if conv.first_response_at and conv.created_at:
-            response_minutes = round((conv.first_response_at - conv.created_at).total_seconds() / 60, 1)
-            breached = (conv.first_response_at - conv.created_at) > sla_delta
-        elif conv.status in {ConversationStatus.OPEN, ConversationStatus.PENDING} and conv.created_at:
-            breached = (now - conv.created_at) > sla_delta
-            response_minutes = round((now - conv.created_at).total_seconds() / 60, 1)
-        if not breached:
-            continue
-        sla_breach_count += 1
-        if limit <= 0 or len(sla_breaches) >= limit:
-            continue
-        contact = await db.get(Contact, conv.contact_id)
-        if contact is None:
-            continue
-        sla_breaches.append({
-            **_contact_row(contact),
-            "conversation_id": str(conv.id),
-            "status": conv.status.value if hasattr(conv.status, "value") else str(conv.status),
-            "waiting_minutes": response_minutes,
-            "created_at": conv.created_at.isoformat() if conv.created_at else None,
-        })
+    if limit > 0 and sla_breach_count:
+        waiting_minutes = func.extract(
+            "epoch",
+            func.coalesce(Conversation.first_response_at, now) - Conversation.created_at,
+        ) / 60.0
+        breach_rows = (
+            await db.execute(
+                select(Conversation, Contact, waiting_minutes.label("waiting_minutes"))
+                .join(Contact, Contact.id == Conversation.contact_id)
+                .where(breach_clause)
+                .order_by(Conversation.created_at.desc())
+                .limit(limit)
+            )
+        ).all()
+        for conv, contact, minutes in breach_rows:
+            sla_breaches.append({
+                **_contact_row(contact),
+                "conversation_id": str(conv.id),
+                "status": conv.status.value if hasattr(conv.status, "value") else str(conv.status),
+                "waiting_minutes": round(float(minutes), 1) if minutes is not None else None,
+                "created_at": conv.created_at.isoformat() if conv.created_at else None,
+            })
 
     return {
         "period_days": days,

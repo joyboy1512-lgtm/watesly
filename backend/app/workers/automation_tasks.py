@@ -458,6 +458,7 @@ async def _execute_run(run_id):
         }:
             return {"status": "already_finished", "run_status": run.status.value}
 
+        step = None
         try:
             automation = await db.get(Automation, run.automation_id)
             if not automation:
@@ -508,13 +509,16 @@ async def _execute_run(run_id):
                 await db.flush()
 
                 next_edges = outgoing.get(node_id, [])
+                all_edges = list(next_edges)
                 node_type = node["type"]
                 data = node.get("data", {})
+                skip_reason = None
 
                 if node_type == "condition":
                     result = _evaluate_condition(data, context)
                     output = {"result": result}
                     desired = "true" if result else "false"
+                    skip_reason = f"branch not taken: condition result is {desired}"
                     next_edges = [
                         edge
                         for edge in next_edges
@@ -527,6 +531,11 @@ async def _execute_run(run_id):
                         "is_within_business_hours": result,
                     }
                     desired = "true" if result else "false"
+                    skip_reason = (
+                        "branch not taken: outside business hours"
+                        if not result
+                        else "branch not taken: inside business hours"
+                    )
                     next_edges = [
                         edge
                         for edge in next_edges
@@ -557,6 +566,26 @@ async def _execute_run(run_id):
                 else:
                     output = await _action(db, run, node_type, data, context)
 
+                if skip_reason:
+                    kept = {edge.get("target") for edge in next_edges}
+                    now = datetime.now(UTC)
+                    for edge in all_edges:
+                        target = edge.get("target")
+                        if not target or target in kept or target not in nodes:
+                            continue
+                        db.add(
+                            AutomationRunStep(
+                                run_id=run.id,
+                                node_id=target,
+                                node_type=nodes[target].get("type") or "unknown",
+                                status=AutomationStepStatus.SKIPPED,
+                                output_data={"skipped": True, "reason": skip_reason, "from_node_id": node_id},
+                                error_message=skip_reason,
+                                started_at=now,
+                                finished_at=now,
+                            )
+                        )
+
                 step.status = AutomationStepStatus.SUCCEEDED
                 step.output_data = output
                 step.finished_at = datetime.now(UTC)
@@ -572,10 +601,20 @@ async def _execute_run(run_id):
             await db.commit()
             return {"status": "succeeded", "steps": run.step_count}
         except asyncio.CancelledError:
+            if step is not None and step.status == AutomationStepStatus.RUNNING:
+                step.status = AutomationStepStatus.SKIPPED
+                step.error_message = run.error_message or "Cancellation requested"
+                step.finished_at = datetime.now(UTC)
+                await db.commit()
             return {"status": "stopped", "steps": run.step_count}
         except Exception as exc:
+            reason = str(exc)[:2000]
+            if step is not None and step.status == AutomationStepStatus.RUNNING:
+                step.status = AutomationStepStatus.FAILED
+                step.error_message = reason
+                step.finished_at = datetime.now(UTC)
             run.status = AutomationRunStatus.FAILED
-            run.error_message = str(exc)[:2000]
+            run.error_message = reason
             run.finished_at = datetime.now(UTC)
             await db.commit()
             return {"status": "failed", "error": str(exc), "steps": run.step_count}

@@ -49,11 +49,15 @@ export const reportsUiAr = {
     fallback: "«{{selected}}» غير مدعومة في هذا التقرير، لذلك يُعرض {{shown}}.",
     notApplicable: "هذا التقرير يعرض الوضع الحالي ولا يعتمد على الفترة.",
     timezone: "المنطقة الزمنية: {{tz}}",
-    aiCap: "تقرير الذكاء الاصطناعي يدعم حتى 90 يوماً."
+    aiCap: "تقرير الذكاء الاصطناعي يدعم حتى 365 يوماً."
   },
   filters: {
     channel: "رقم واتساب",
     allChannels: "كل الأرقام",
+    team: "الفريق",
+    allTeams: "كل الفرق",
+    employee: "الموظف",
+    allEmployees: "كل الموظفين",
     status: "حالة الحملة",
     allStatuses: "كل الحالات",
     search: "بحث…",
@@ -81,7 +85,8 @@ export const reportsUiAr = {
     emptyNow: "لا توجد بيانات حالياً.",
     noData: "لا تتوفر بيانات",
     noPermission: "لا تملك صلاحية عرض هذا القسم.",
-    sample: "محسوب من أحدث {{count}} محادثة في الفترة"
+    sample: "محسوب من أحدث {{count}} محادثة في الفترة",
+    fullPeriod: "العدد والمتوسط محسوبان على كل محادثات الفترة. الجدول يعرض أحدث الصفوف فقط."
   },
   delta: {
     vsPrevious: "مقارنة بالسابق",
@@ -118,7 +123,8 @@ export const reportsUiAr = {
     slaCompliance: "الالتزام بمهلة الرد",
     slaComplianceTip: "نسبة محادثات الفترة التي تلقت أول رد خلال {{minutes}} دقيقة.",
     slaBreaches: "تجاوز مهلة الرد",
-    slaBreachesTip: "محادثات تجاوزت {{minutes}} دقيقة دون رد أول. محسوبة على أحدث {{count}} محادثة في الفترة.",
+    slaBreachesTip: "محادثات الفترة التي تجاوزت {{minutes}} دقيقة دون رد أول، أو رُد عليها بعد المهلة.",
+    unassigned: "بدون فريق",
     activity: "نشاط الرسائل",
     activityTip: "عدد الرسائل الواردة والصادرة يومياً عبر كل القنوات.",
     inbound: "واردة",
@@ -187,7 +193,8 @@ export const reportsUiAr = {
     closed: "مغلقة من الأعضاء",
     deals: "صفقات رابحة",
     chart: "المحادثات المغلقة لكل فريق",
-    basis: "تُجمع أرقام كل فريق من أداء أعضائه في تقرير الموظفين. الموظف العضو في أكثر من فريق يُحتسب في كل فريق.",
+    basis: "أرقام الفرق تأتي من الخادم حسب أداء الأعضاء في الفترة نفسها. الموظف العضو في أكثر من فريق يُحتسب في كل فريق.",
+    unassigned: "بدون فريق",
     team: "الفريق",
     noTeams: "لا توجد فرق بعد. أنشئ الفرق من صفحة الفرق والتوزيع.",
     manage: "إدارة الفرق",
@@ -222,6 +229,9 @@ export const reportsUiAr = {
     wonValueTip: "مجموع قيم الصفقات المنسوبة التي لها مبلغ مسجّل.",
     campaignsInPeriod: "حملات الفترة",
     roiBlocked: "تعذّر حساب العائد: {{reason}}",
+    costMissing: "لا توجد تكلفة حملة موثّقة، لذلك لا يُحسب العائد.",
+    costOptionManual: "يمكن لاحقاً إدخال تكلفة كل حملة يدوياً.",
+    costOptionBilling: "أو ربط التكلفة بفاتورة واتساب أو استهلاك الحساب.",
     unrecorded: "{{count}} صفقة رابحة بلا قيمة مسجّلة — لا تدخل في المجموع.",
     recentWon: "الصفقات الرابحة المنسوبة",
     deal: "الصفقة",
@@ -438,11 +448,15 @@ export const reportsUiEn: typeof reportsUiAr = {
     fallback: "“{{selected}}” isn’t supported by this report, so {{shown}} is shown.",
     notApplicable: "This report shows the current state and doesn’t use the period.",
     timezone: "Time zone: {{tz}}",
-    aiCap: "The AI report supports up to 90 days."
+    aiCap: "The AI report supports up to 365 days."
   },
   filters: {
     channel: "WhatsApp number",
     allChannels: "All numbers",
+    team: "Team",
+    allTeams: "All teams",
+    employee: "Employee",
+    allEmployees: "All employees",
     status: "Campaign status",
     allStatuses: "All statuses",
     search: "Search…",
@@ -470,7 +484,8 @@ export const reportsUiEn: typeof reportsUiAr = {
     emptyNow: "No data yet.",
     noData: "No data available",
     noPermission: "You don’t have permission to view this section.",
-    sample: "Calculated from the latest {{count}} conversations in the period"
+    sample: "Calculated from the latest {{count}} conversations in the period",
+    fullPeriod: "The count and the averages use every conversation in the period. The table lists only the latest rows."
   },
   delta: {
     vsPrevious: "vs previous",
@@ -507,7 +522,8 @@ export const reportsUiEn: typeof reportsUiAr = {
     slaCompliance: "Response-time compliance",
     slaComplianceTip: "Share of period conversations answered within {{minutes}} minutes.",
     slaBreaches: "Response-time breaches",
-    slaBreachesTip: "Conversations that went over {{minutes}} minutes without a first reply. Calculated from the latest {{count}} conversations in the period.",
+    slaBreachesTip: "Conversations in the period that passed {{minutes}} minutes with no first reply, or were answered after the limit.",
+    unassigned: "No team",
     activity: "Message activity",
     activityTip: "Inbound and outbound messages per day across all channels.",
     inbound: "Inbound",
@@ -576,7 +592,8 @@ export const reportsUiEn: typeof reportsUiAr = {
     closed: "Closed by members",
     deals: "Deals won",
     chart: "Closed conversations per team",
-    basis: "Team figures add up their members’ numbers from the agents report. An agent in several teams counts in each one.",
+    basis: "Team figures come from the server using each member’s performance in the same period. An agent in several teams counts in each one.",
+    unassigned: "No team",
     team: "Team",
     noTeams: "No teams yet. Create teams from Teams & Routing.",
     manage: "Manage teams",
@@ -611,6 +628,9 @@ export const reportsUiEn: typeof reportsUiAr = {
     wonValueTip: "Sum of attributed deals that have a recorded amount.",
     campaignsInPeriod: "Campaigns in period",
     roiBlocked: "ROI can’t be calculated: {{reason}}",
+    costMissing: "No documented campaign cost is available, so ROI is not calculated.",
+    costOptionManual: "A cost can later be entered on each campaign.",
+    costOptionBilling: "Or the cost can be linked to the WhatsApp bill or account usage.",
     unrecorded: "{{count}} won deals have no recorded value and aren’t included in the total.",
     recentWon: "Attributed won deals",
     deal: "Deal",

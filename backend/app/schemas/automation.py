@@ -74,12 +74,24 @@ class AutomationResponse(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+    last_run_at: datetime | None = None
 
 
 class AutomationPublishResponse(BaseModel):
     id: UUID
     status: AutomationStatus
     version: int
+
+
+class AutomationRunStepResponse(BaseModel):
+    id: UUID
+    node_id: str
+    node_type: str
+    status: str
+    error_message: str | None = None
+    output: dict | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
 
 
 class AutomationRunResponse(BaseModel):
@@ -93,6 +105,7 @@ class AutomationRunResponse(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     created_at: datetime
+    steps: list[AutomationRunStepResponse] = Field(default_factory=list)
 
 
 class AutomationTestRequest(BaseModel):

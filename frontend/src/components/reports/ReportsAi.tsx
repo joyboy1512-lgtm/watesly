@@ -44,7 +44,7 @@ export function AiView({ days }: ViewProps) {
   const { t } = useTranslation();
   const a = (key: string) => t(`reportsUi.ai.${key}`);
   const outcomeLabel = (value: string) => t(`reportsUi.ai.outcomeValues.${value}`, { defaultValue: value });
-  const metrics = useReport<AiMetrics>("/knowledge/ai/metrics", { days: Math.min(days, 90) });
+  const metrics = useReport<AiMetrics>("/knowledge/ai/metrics", { days: Math.min(Math.max(days, 1), 365) });
   const activity = useReport<AiEvent[]>("/knowledge/ai/activity", { source: "live", limit: 100 });
   const [selected, setSelected] = useState<AiEvent | null>(null);
   const m = metrics.data;
