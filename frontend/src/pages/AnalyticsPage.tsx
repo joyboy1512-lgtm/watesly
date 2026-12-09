@@ -29,6 +29,7 @@ import {
   type CampaignSample,
   type Finding
 } from "../lib/analyticsEngine";
+import { analyticsPeriodValue, applyAnalyticsPeriod, customSpanDays, rollingAnalyticsDays } from "../lib/analyticsPeriod";
 import { todayIn } from "../lib/reportsHelpers";
 import type { CtwaDashboard } from "../lib/growthFeatures";
 import { campaignAnalyticsApi, campaignKeys, type CampaignRow } from "../components/campaigns/campaignAnalytics";
@@ -129,15 +130,18 @@ export default function AnalyticsPage() {
   const requestedView = legacy?.view ?? searchParams.get("view");
   const view = tab.views.find((item) => item === requestedView) ?? tab.views[0];
   const daysParam = Number(searchParams.get("days"));
-  const days = PERIODS.includes(daysParam) ? daysParam : 30;
+  const rollingDays = rollingAnalyticsDays(PERIODS.includes(daysParam) ? daysParam : 30);
   const channelId = searchParams.get("channel") ?? "";
   const teamId = searchParams.get("team") ?? "";
   const memberId = searchParams.get("member") ?? "";
   const dateFrom = searchParams.get("from") ?? "";
   const dateTo = searchParams.get("to") ?? "";
+  const periodValue = analyticsPeriodValue(rollingDays, dateFrom, dateTo, searchParams.get("period"));
+  const customDays = periodValue === "custom" ? customSpanDays(dateFrom, dateTo) : null;
+  const days = customDays ?? rollingDays;
   const scopeParams = {
     days,
-    ...(dateFrom && dateTo
+    ...(customDays
       ? { date_from: zonedMidnight(dateFrom, timeZone), date_to: zonedMidnight(addOneCalendarDay(dateTo), timeZone) }
       : {}),
     ...(channelId ? { channel_id: channelId } : {}),
@@ -173,22 +177,25 @@ export default function AnalyticsPage() {
     if (changed) setSearchParams(next, { replace: true });
   }, [daysParam, searchParams, setSearchParams, tab.id, view]);
 
-  const go = (nextTab: TabId, nextView?: ViewId, nextDays = days) => {
+  const go = (nextTab: TabId, nextView?: ViewId) => {
     const next = new URLSearchParams(searchParams);
     next.set("tab", nextTab);
     if (nextView) next.set("view", nextView);
     else next.delete("view");
-    if (nextDays === 30) next.delete("days");
-    else next.set("days", String(nextDays));
     setSearchParams(next);
+  };
+  const setPeriod = (value: string) => {
+    const today = todayIn(timeZone);
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (rollingDays - 1));
+    setSearchParams(applyAnalyticsPeriod(searchParams, value, { from: iso(start), to: iso(today) }));
   };
 
   const range = useMemo(() => {
-    if (dateFrom && dateTo) return { from: dateFrom, to: dateTo };
+    if (customDays) return { from: dateFrom, to: dateTo };
     const today = todayIn(timeZone);
-    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1));
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (rollingDays - 1));
     return { from: iso(start), to: iso(today) };
-  }, [dateFrom, dateTo, days, timeZone]);
+  }, [customDays, dateFrom, dateTo, rollingDays, timeZone]);
   const campaignBase = useMemo(() => ({ archive: "active" as const, date_from: range.from, date_to: range.to }), [range]);
 
   const query = { staleTime: 60_000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, retry: (count: number, error: unknown) => (error as { response?: { status?: number } })?.response?.status !== 403 && count < 1 };
@@ -451,49 +458,59 @@ export default function AnalyticsPage() {
           ))}
         </nav>
 
-        <section className="rp-filters">
+        <section className="rp-filters" aria-label={t("analyticsUi.period")}>
           <label className="cmp-select rp-period">
             <CIcon name="calendar" size={15} />
-            <select value={days} aria-label={t("analyticsUi.period")} onChange={(event) => go(tab.id, view, Number(event.target.value))}>
+            <select value={periodValue} aria-label={t("analyticsUi.period")} onChange={(event) => setPeriod(event.target.value)}>
               {PERIODS.map((period) => (
-                <option key={period} value={period}>
+                <option key={period} value={String(period)}>
                   {t("analyticsUi.days", { count: period })}
                 </option>
               ))}
+              <option value="custom">{t("analyticsUi.filters.custom")}</option>
             </select>
           </label>
-          <label className="cmp-select rp-period">
-            <select value={channelId} aria-label={t("analyticsUi.filters.channel")} onChange={(event) => setFilter("channel", event.target.value)}>
-              <option value="">{t("analyticsUi.filters.all")}</option>
-              {(depth.data?.options.channels ?? []).map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="cmp-select rp-period">
-            <select value={teamId} aria-label={t("analyticsUi.filters.team")} onChange={(event) => setFilter("team", event.target.value)}>
-              <option value="">{t("analyticsUi.filters.all")}</option>
-              {(depth.data?.options.teams ?? []).map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="cmp-select rp-period">
-            <select value={memberId} aria-label={t("analyticsUi.filters.member")} onChange={(event) => setFilter("member", event.target.value)}>
-              <option value="">{t("analyticsUi.filters.all")}</option>
-              {(depth.data?.options.members ?? []).map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="cmp-select rp-period">
-            <span>{t("analyticsUi.filters.from")}</span>
-            <input type="date" value={dateFrom} aria-label={t("analyticsUi.filters.from")} onChange={(event) => setFilter("from", event.target.value)} />
-          </label>
-          <label className="cmp-select rp-period">
-            <span>{t("analyticsUi.filters.to")}</span>
-            <input type="date" value={dateTo} aria-label={t("analyticsUi.filters.to")} onChange={(event) => setFilter("to", event.target.value)} />
-          </label>
+          {periodValue === "custom" && (
+            <div className="rp-dates">
+              <label>
+                <span>{t("analyticsUi.filters.from")}</span>
+                <input type="date" value={dateFrom} max={dateTo || undefined} aria-label={t("analyticsUi.filters.from")} onChange={(event) => setFilter("from", event.target.value)} />
+              </label>
+              <label>
+                <span>{t("analyticsUi.filters.to")}</span>
+                <input type="date" value={dateTo} min={dateFrom || undefined} aria-label={t("analyticsUi.filters.to")} onChange={(event) => setFilter("to", event.target.value)} />
+              </label>
+            </div>
+          )}
+          <div className="an-scope">
+            <label className="an-field">
+              <span>{t("analyticsUi.filters.channel")}</span>
+              <select value={channelId} aria-label={t("analyticsUi.filters.channel")} onChange={(event) => setFilter("channel", event.target.value)}>
+                <option value="">{t("analyticsUi.filters.allChannels")}</option>
+                {(depth.data?.options.channels ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="an-field">
+              <span>{t("analyticsUi.filters.team")}</span>
+              <select value={teamId} aria-label={t("analyticsUi.filters.team")} onChange={(event) => setFilter("team", event.target.value)}>
+                <option value="">{t("analyticsUi.filters.allTeams")}</option>
+                {(depth.data?.options.teams ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="an-field">
+              <span>{t("analyticsUi.filters.member")}</span>
+              <select value={memberId} aria-label={t("analyticsUi.filters.member")} onChange={(event) => setFilter("member", event.target.value)}>
+                <option value="">{t("analyticsUi.filters.allMembers")}</option>
+                {(depth.data?.options.members ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
           <span className="rp-filters-end">
             <span className="rp-tz">{t("analyticsUi.timezone", { tz: timeZone })}</span>
           </span>

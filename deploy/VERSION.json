@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "9124eae",
-    "git_commit_message": "Merge campaign period alignment into production-unified",
+    "git_commit": "f097539",
+    "git_commit_message": "Merge analytics filter row into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.84",
+    "frontend_version": "0.33.85",
     "live_assets": {
-      "js": "index-Ck4K-jpC.js",
-      "css": "index-C80IbjVs.css"
+      "js": "index-41XTZaJa.js",
+      "css": "index-DLmd67lT.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.84",
+    "frontend": "0.33.85",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "9124eae",
-  "notes": "Campaign funnel uses the activity date in the workspace day, matching the report cards. Returning from campaign analysis keeps the campaign, the period, and the WhatsApp line. Reply stays unavailable."
+  "commit": "f097539",
+  "notes": "Analytics period list includes a custom range with the reports from/to controls. Channel, team, and employee each have a permanent title and a type-specific all option. Rollback is redeploy 9124eae (0.33.84)."
 }

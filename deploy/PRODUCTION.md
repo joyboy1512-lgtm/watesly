@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Analytics filter row
+
+| Item | Value |
+|------|-------|
+| Commit | `f097539` (PR #255) |
+| Alembic | `0081_contact_avatar_url` (no migration) |
+| Frontend | `0.33.85` |
+| Live assets | `index-41XTZaJa.js`, `index-DLmd67lT.css` |
+| Rollback | redeploy `9124eae` (0.33.84) |
+
 ### Production snapshot (2026-12-09) — Campaign period alignment
 
 | Item | Value |
