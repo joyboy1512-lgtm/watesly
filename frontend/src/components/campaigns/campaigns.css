@@ -455,6 +455,20 @@ button.cmp-kpi:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(
   padding-inline-end: 4px;
 }
 .cmp-select:focus-within { border-color: var(--primary); }
+.cmp-toolbar .cmp-select svg { flex: 0 0 auto; }
+.cmp-toolbar .cmp-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: auto;
+  line-height: 1.55;
+  padding: 0;
+  margin: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+}
 .cmp-popover { position: relative; display: inline-flex; }
 .cmp-popover-panel {
   position: absolute;
@@ -508,6 +522,23 @@ button.cmp-kpi:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(
   color: var(--text);
   font: inherit;
   font-size: 13px;
+  line-height: 1.55;
+}
+.cmp-advanced select {
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667781' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px;
+  padding-inline: 10px 32px;
+}
+[dir="rtl"] .cmp-advanced select { background-position: left 10px center; }
+:root[data-theme="dark"] .cmp-advanced select {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238696a0' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
 }
 .cmp-panel-title { font-size: 14px; }
 .cmp-advanced-actions { display: flex; justify-content: space-between; gap: 8px; padding-top: 4px; }
