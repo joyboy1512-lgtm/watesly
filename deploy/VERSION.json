@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "f097539",
-    "git_commit_message": "Merge analytics filter row into production-unified",
+    "git_commit": "77c3582",
+    "git_commit_message": "Merge analytics filter spacing into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.85",
+    "frontend_version": "0.33.86",
     "live_assets": {
-      "js": "index-41XTZaJa.js",
-      "css": "index-DLmd67lT.css"
+      "js": "index-Bjfg1Zs-.js",
+      "css": "index-CbR4r3z0.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.85",
+    "frontend": "0.33.86",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "f097539",
-  "notes": "Analytics period list includes a custom range with the reports from/to controls. Channel, team, and employee each have a permanent title and a type-specific all option. Rollback is redeploy 9124eae (0.33.84)."
+  "commit": "77c3582",
+  "notes": "Analytics channel, team, and employee sit in the filter card with a small gap and a distinct tint. Rollback is redeploy f097539 (0.33.85)."
 }
