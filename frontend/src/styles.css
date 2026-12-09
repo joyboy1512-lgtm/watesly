@@ -7048,28 +7048,46 @@ html[dir="rtl"] .assignments-member-avatar:active::after {
   font: inherit;
 }
 .ch-catalog-group { margin: 0; font-size: 15px; }
-.ch-catalog-grid { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 14px; }
+.ch-catalog .ch-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  gap: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--cmp-soft);
+}
 .ch-catalog-card {
+  --ch-accent: var(--primary-dark);
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
   min-height: 230px;
-  padding: 16px;
+  padding: 18px 16px 14px;
   background: var(--cmp-card);
-  border: 1px solid var(--cmp-line);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, #94a3b8);
   border-radius: 16px;
-  box-shadow: var(--cmp-shadow);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 10px 24px rgba(16, 24, 40, .07);
+  position: relative;
+  overflow: hidden;
 }
-.ch-catalog-card.is-whatsapp { background: linear-gradient(180deg, var(--cmp-green-soft), var(--cmp-card) 58%); }
-.ch-catalog-card.is-instagram { background: linear-gradient(180deg, #fde8f3, var(--cmp-card) 58%); }
-.ch-catalog-card.is-messenger { background: linear-gradient(180deg, var(--cmp-blue-soft), var(--cmp-card) 58%); }
-.ch-catalog-card.is-web_chat { background: linear-gradient(180deg, var(--cmp-teal-soft), var(--cmp-card) 58%); }
-.ch-catalog-card.is-tiktok { background: linear-gradient(180deg, #f3f4f6, var(--cmp-card) 58%); }
-.ch-catalog-card.is-telegram { background: linear-gradient(180deg, #e7f5fc, var(--cmp-card) 58%); }
-.ch-catalog-card.is-viber { background: linear-gradient(180deg, #eeeaff, var(--cmp-card) 58%); }
-.ch-catalog-card.is-line { background: linear-gradient(180deg, #e7f9ee, var(--cmp-card) 58%); }
-.ch-catalog-card.is-wechat { background: linear-gradient(180deg, #e9fbe6, var(--cmp-card) 58%); }
+.ch-catalog-card::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 4px;
+  background: var(--ch-accent);
+}
+.ch-catalog-card.is-whatsapp { --ch-accent: #25d366; }
+.ch-catalog-card.is-instagram { --ch-accent: #e1306c; }
+.ch-catalog-card.is-messenger { --ch-accent: #0084ff; }
+.ch-catalog-card.is-web_chat { --ch-accent: var(--cmp-teal); }
+.ch-catalog-card.is-tiktok { --ch-accent: #111111; }
+.ch-catalog-card.is-telegram { --ch-accent: #2aabee; }
+.ch-catalog-card.is-viber { --ch-accent: #7360f2; }
+.ch-catalog-card.is-line { --ch-accent: #06c755; }
+.ch-catalog-card.is-wechat { --ch-accent: #07c160; }
 .ch-catalog-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .ch-catalog-top > div { display: grid; gap: 6px; min-width: 0; }
 .ch-catalog-top h3 { margin: 0; font-size: 16px; line-height: 1.4; }
@@ -7085,7 +7103,7 @@ html[dir="rtl"] .assignments-member-avatar:active::after {
 }
 .ch-catalog-badge.is-beta { background: #fff4d6; color: #9a6700; }
 .ch-catalog-card p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
-.ch-catalog-connect { align-self: flex-end; min-width: 88px; background: #fff; }
+.ch-catalog-connect { align-self: stretch; margin-top: auto; min-height: 40px; font-weight: 800; }
 .ch-catalog-empty { margin: 0; color: var(--muted); }
 .ch-setup { padding: 18px; }
 .ch-setup-form, .ch-setup-done { display: grid; gap: 14px; }
@@ -7115,10 +7133,10 @@ html[dir="rtl"] .assignments-member-avatar:active::after {
 .ch-type-table { margin-top: 4px; }
 .ch-type-table tr.is-just-saved td { background: var(--cmp-green-soft); }
 @media (max-width: 1100px) {
-  .ch-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ch-catalog .ch-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
-  .ch-catalog-grid, .ch-setup-grid { grid-template-columns: 1fr; }
+  .ch-catalog .ch-catalog-grid, .ch-setup-grid { grid-template-columns: 1fr; }
 }
 .channels-hero {
   display: flex;

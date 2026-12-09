@@ -521,7 +521,7 @@ export default function ChannelsPage() {
                   <CatalogMark type={item.type} />
                 </div>
                 <p>{item.detail}</p>
-                <button type="button" className="cmp-btn ch-catalog-connect" onClick={() => openForm(item.type)}>
+                <button type="button" className="cmp-btn cmp-btn-primary ch-catalog-connect" onClick={() => openForm(item.type)}>
                   {item.action}
                 </button>
               </article>
