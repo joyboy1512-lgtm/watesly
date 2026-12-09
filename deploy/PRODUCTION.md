@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Campaign filter text
+
+| Item | Value |
+|------|-------|
+| Commit | `b684fa2` (PR #257) |
+| Alembic | `0081_contact_avatar_url` (no migration) |
+| Frontend | `0.33.87` |
+| Live assets | `index-C9EP0Lev.js`, `index-B3ld4Gmw.css` |
+| Rollback | redeploy `77c3582` (0.33.86) |
+
 ### Production snapshot (2026-12-09) — Analytics filter spacing
 
 | Item | Value |

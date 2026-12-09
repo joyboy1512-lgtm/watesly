@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "77c3582",
-    "git_commit_message": "Merge analytics filter spacing into production-unified",
+    "git_commit": "b684fa2",
+    "git_commit_message": "Merge campaign filter text fix into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.86",
+    "frontend_version": "0.33.87",
     "live_assets": {
-      "js": "index-Bjfg1Zs-.js",
-      "css": "index-CbR4r3z0.css"
+      "js": "index-C9EP0Lev.js",
+      "css": "index-B3ld4Gmw.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.86",
+    "frontend": "0.33.87",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "77c3582",
-  "notes": "Analytics channel, team, and employee sit in the filter card with a small gap and a distinct tint. Rollback is redeploy f097539 (0.33.85)."
+  "commit": "b684fa2",
+  "notes": "Campaign period, channel, and status fields show the full Arabic glyphs and line up with the calendar and arrow. Rollback is redeploy 77c3582 (0.33.86)."
 }
