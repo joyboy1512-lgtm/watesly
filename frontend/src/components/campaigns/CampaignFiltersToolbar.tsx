@@ -196,6 +196,7 @@ export default function CampaignFiltersToolbar({
                   </option>
                 ))}
               </select>
+              <CIcon name="chevronDown" size={16} />
             </label>
           )}
         >
@@ -236,6 +237,7 @@ export default function CampaignFiltersToolbar({
               </option>
             ))}
           </select>
+          <CIcon name="chevronDown" size={16} />
         </label>
 
         <label className="cmp-select cmp-secondary-filter">
@@ -251,6 +253,7 @@ export default function CampaignFiltersToolbar({
               </option>
             ))}
           </select>
+          <CIcon name="chevronDown" size={16} />
         </label>
 
         <label className="cmp-select cmp-secondary-filter">
@@ -266,11 +269,13 @@ export default function CampaignFiltersToolbar({
               </option>
             ))}
           </select>
+          <CIcon name="chevronDown" size={16} />
         </label>
 
         <span className="cmp-toolbar-spacer" />
 
         <CampaignPopover
+          portal
           align="end"
           trigger={({ toggle, open }) => (
             <button type="button" className={`cmp-btn cmp-btn-ghost${advancedCount ? " has-badge" : ""}`} onClick={toggle} aria-expanded={open}>
