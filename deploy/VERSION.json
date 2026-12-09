@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "afc4ff3",
-    "git_commit_message": "Merge report and analytics flow into production-unified",
+    "git_commit": "9124eae",
+    "git_commit_message": "Merge campaign period alignment into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.83",
+    "frontend_version": "0.33.84",
     "live_assets": {
-      "js": "index-C-r_GA5L.js",
+      "js": "index-Ck4K-jpC.js",
       "css": "index-C80IbjVs.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.83",
+    "frontend": "0.33.84",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "afc4ff3",
-  "notes": "Reports open from period summary to chart to the rows behind each number. Campaign reply stays unavailable. Analytics ranks documented notes and keeps the campaign link both ways."
+  "commit": "9124eae",
+  "notes": "Campaign funnel uses the activity date in the workspace day, matching the report cards. Returning from campaign analysis keeps the campaign, the period, and the WhatsApp line. Reply stays unavailable."
 }

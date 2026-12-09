@@ -7,7 +7,7 @@ import type { DocumentedInsight } from "../../lib/analyticsEngine";
 import { zoneOffsetHours } from "../../lib/analyticsEngine";
 import { campaignAnalyticsApi } from "../campaigns/campaignAnalytics";
 import { formatNumber, formatRate } from "../campaigns/campaignUi";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Drawer, Note } from "../reports/ReportsKit";
 
 const MARK_KEY = "watesly.recommendation.v1";
@@ -217,9 +217,12 @@ export function CampaignFocus({ id, from, to, days, timeZone }: { id: string; fr
         })
       ).data
   });
+  const [params] = useSearchParams();
   const back = new URLSearchParams({ tab: "campaigns", view: "results", campaign: id });
   if (from) back.set("from", from);
   if (to) back.set("to", to);
+  const line = params.get("wa");
+  if (line) back.set("wa", line);
   const read = flow.data && flow.data.metrics.delivered > 0 ? Math.round((flow.data.metrics.read / flow.data.metrics.delivered) * 1000) / 10 : null;
   const weaker = (flow.data?.similar ?? []).some((item) => item.read_rate != null && read != null && item.read_rate < read);
   return (
