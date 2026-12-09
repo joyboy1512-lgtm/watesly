@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Per-type channel table
+
+| Item | Value |
+|------|-------|
+| Commit | `4cd9d17` (PR #262) |
+| Alembic | `0082_messaging_accounts` (no new migration) |
+| Frontend | `0.33.92` |
+| Live assets | `index-C9Ib2KNv.js`, `index-BNdknVuX.css` |
+| Rollback | redeploy `75d8f76` (0.33.91) |
+
 ### Production snapshot (2026-12-09) — Real channel logos
 
 | Item | Value |

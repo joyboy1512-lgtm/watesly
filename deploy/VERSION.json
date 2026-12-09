@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "75d8f76",
-    "git_commit_message": "Merge real channel logos into production-unified",
+    "git_commit": "4cd9d17",
+    "git_commit_message": "Merge per-type channel table into production-unified",
     "alembic_head": "0082_messaging_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.91",
+    "frontend_version": "0.33.92",
     "live_assets": {
-      "js": "index-BgWcSkmB.js",
-      "css": "index-eNSBnQ8N.css"
+      "js": "index-C9Ib2KNv.js",
+      "css": "index-BNdknVuX.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.91",
+    "frontend": "0.33.92",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "75d8f76",
-  "notes": "The eight channel cards use the official brand marks. Rollback is redeploy 9a26ad9 (0.33.90)."
+  "commit": "4cd9d17",
+  "notes": "Each connect stage lists only that channel type, including a channel just saved. Rollback is redeploy 75d8f76 (0.33.91)."
 }
