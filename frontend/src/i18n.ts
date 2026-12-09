@@ -1,11 +1,13 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { campaignsUiAr, campaignsUiEn } from "./locales/campaignsUi";
+import { reportsUiAr, reportsUiEn } from "./locales/reportsUi";
 
 const resources = {
   ar: {
     translation: {
       campaignsUi: campaignsUiAr,
+      reportsUi: reportsUiAr,
       language: "English",
       logout: "تسجيل الخروج",
       nav: {
@@ -360,6 +362,7 @@ const resources = {
   en: {
     translation: {
       campaignsUi: campaignsUiEn,
+      reportsUi: reportsUiEn,
       language: "العربية",
       logout: "Logout",
       nav: {
