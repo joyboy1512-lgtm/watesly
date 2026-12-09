@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Campaign create wizard redesign
+
+| Item | Value |
+|------|-------|
+| Commit | `1890711` (PR #246) |
+| Alembic | `0081_contact_avatar_url` (no migration) |
+| Frontend | `0.33.76` |
+| Live assets | `index-BEh2caVY.js`, `index-B5Dd51yy.css` |
+| Rollback | redeploy `0188c2f` (0.33.75) |
+
 ### Production snapshot (2026-12-09) — Campaigns dashboard redesign
 
 | Item | Value |
