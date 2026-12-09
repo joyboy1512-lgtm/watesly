@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, formatApiError } from "../lib/api";
 import { hasNavPermission } from "../lib/navPermissions";
 import { toastStore } from "../stores/toast";
+import { CIcon } from "../components/campaigns/CampaignIcons";
 import "../components/campaigns/campaigns.css";
 import {
   CHANNEL_TYPE_OPTIONS,
@@ -11,8 +12,6 @@ import {
   type ChannelRow,
   type ChannelUsageBoard,
   channelSetupState,
-  channelStatusClass,
-  channelTypeClass,
   channelTypeHint,
   channelsForBranch,
   formatChannelStatus,
@@ -112,6 +111,13 @@ function CatalogMark({ type }: { type: (typeof CATALOG)[number]["type"] }) {
       <path fill={fill} d={path} />
     </svg>
   );
+}
+
+function statusTone(status: string) {
+  if (status === "active") return "green";
+  if (status === "pending") return "amber";
+  if (status === "suspended") return "red";
+  return "gray";
 }
 
 function resumeConnect(channel: ChannelRow): { href: string } | { run: "widget" | "messaging" } | null {
@@ -458,7 +464,7 @@ export default function ChannelsPage() {
   const catalogTitle = CATALOG.find((item) => item.type === type)?.title ?? "القناة";
 
   return (
-    <main className="page">
+    <main className="page campaigns-page campaigns-page-dashboard">
       <div className="cmp-dashboard channels-page" dir="rtl">
       <header className="cmp-header">
         <div className="cmp-header-text">
@@ -488,16 +494,17 @@ export default function ChannelsPage() {
       </header>
 
       {step === "catalog" && canManage && (
-        <section className="ch-catalog" aria-label="كتالوج القنوات">
-          <div className="ch-catalog-bar">
-            <div className="ch-catalog-tabs" role="tablist">
+        <section className="cmp-list-card ch-catalog" aria-label="كتالوج القنوات">
+          <div className="cmp-list-top">
+            <div className="ch-catalog-tabs cmp-status-tabs" role="tablist">
               {CATALOG_FILTERS.map((item) => (
-                <button key={item.id} type="button" role="tab" aria-selected={catalogFilter === item.id} className={catalogFilter === item.id ? "is-active" : ""} onClick={() => setCatalogFilter(item.id)}>
+                <button key={item.id} type="button" role="tab" aria-selected={catalogFilter === item.id} className={`cmp-status-tab${catalogFilter === item.id ? " is-active" : ""}`} onClick={() => setCatalogFilter(item.id)}>
                   {item.label}
                 </button>
               ))}
             </div>
-            <label className="ch-catalog-search">
+            <label className="cmp-search">
+              <CIcon name="search" size={16} />
               <input value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="بحث في الكتالوج" aria-label="بحث في الكتالوج" />
             </label>
           </div>
@@ -595,43 +602,39 @@ export default function ChannelsPage() {
             </form>
           )}
         </article>
-        <section className="card admin-table-card channels-table-card ch-type-table">
-          <div className="admin-table-header assignments-table-title">
+        <section className="cmp-list-card ch-type-table">
+          <div className="cmp-list-top">
             <div>
               <h2>قنوات {catalogTitle}</h2>
               <small>{typeRows.length.toLocaleString("ar")} قناة من هذا النوع فقط، ومنها المحفوظة الآن</small>
             </div>
           </div>
-          <div className="admin-table-wrap">
-            <table className="admin-erp-table channels-erp-table channels-erp-table-compact">
+          <div className="cmp-table-scroll">
+            <table className="cmp-table">
               <thead>
                 <tr>
-                  <th>القناة</th>
+                  <th className="cmp-sticky-name">القناة</th>
                   <th>الفرع</th>
                   <th>المعرّف</th>
                   <th>الحالة</th>
-                  <th>إجراءات</th>
+                  <th className="cmp-sticky-actions">إجراءات</th>
                 </tr>
               </thead>
               <tbody>
                 {typeRows.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="admin-table-empty">لا توجد قنوات {catalogTitle} بعد. تظهر هنا بعد الحفظ.</td>
+                    <td colSpan={5}><p className="cmp-empty-inline">لا توجد قنوات {catalogTitle} بعد. تظهر هنا بعد الحفظ.</p></td>
                   </tr>
                 )}
                 {typeRows.map((item) => (
-                  <tr key={item.channel_id} className={item.channel_id === createdId ? "is-just-saved" : undefined}>
-                    <td>
-                      <div className="channels-name-cell">
-                        <strong title={item.channel_name}>{item.channel_name}</strong>
-                      </div>
-                    </td>
-                    <td>{orgMap.get(item.organization_id) ?? "—"}</td>
-                    <td dir="ltr">{channelIdentity(item)}</td>
-                    <td><span className={channelStatusClass(item.channel_status)}>{formatChannelStatus(item.channel_status)}</span></td>
-                    <td>
-                      <div className="admin-actions channels-row-actions">
-                        <Link to="/inbox" className="secondary-button">الوارد</Link>
+                  <tr key={item.channel_id} className={item.channel_id === createdId ? "is-active" : undefined}>
+                    <td className="cmp-sticky-name" data-label="القناة"><strong>{item.channel_name}</strong></td>
+                    <td data-label="الفرع">{orgMap.get(item.organization_id) ?? "—"}</td>
+                    <td data-label="المعرّف" dir="ltr">{channelIdentity(item)}</td>
+                    <td className="col-status" data-label="الحالة"><span className={`cmp-status-badge tone-${statusTone(item.channel_status)}`}>{formatChannelStatus(item.channel_status)}</span></td>
+                    <td className="cmp-sticky-actions" data-label="إجراءات">
+                      <div className="cmp-row-actions">
+                        <Link to="/inbox" className="cmp-btn cmp-btn-sm">الوارد</Link>
                         {item.channel_status !== "active" && (
                           <button type="button" className="cmp-btn cmp-btn-sm cmp-btn-primary" onClick={() => openExisting(item)}>إكمال الربط</button>
                         )}
@@ -647,7 +650,46 @@ export default function ChannelsPage() {
       )}
 
       {step === "list" && <>
-      <section className="billing-per-channel-banner ready card">
+      <section className="cmp-kpis ch-kpis">
+        <div className="cmp-kpi is-static">
+          <span className="cmp-kpi-icon tone-teal"><CIcon name="layers" size={20} /></span>
+          <span className="cmp-kpi-text"><span className="cmp-kpi-label">إجمالي القنوات</span><strong className="cmp-kpi-value">{stats.total}</strong></span>
+        </div>
+        <div className="cmp-kpi is-static">
+          <span className="cmp-kpi-icon tone-green"><CIcon name="send" size={20} /></span>
+          <span className="cmp-kpi-text"><span className="cmp-kpi-label">واتساب</span><strong className="cmp-kpi-value tone-green">{stats.whatsapp}</strong></span>
+        </div>
+        <div className="cmp-kpi is-static">
+          <span className="cmp-kpi-icon tone-blue"><CIcon name="check" size={20} /></span>
+          <span className="cmp-kpi-text"><span className="cmp-kpi-label">قنوات نشطة</span><strong className="cmp-kpi-value tone-blue">{stats.active}</strong></span>
+        </div>
+        <div className="cmp-kpi is-static">
+          <span className="cmp-kpi-icon tone-cyan"><CIcon name="link" size={20} /></span>
+          <span className="cmp-kpi-text"><span className="cmp-kpi-label">واتساب متصل</span><strong className="cmp-kpi-value">{stats.connected}</strong></span>
+        </div>
+        {board && (
+          <>
+            <div className="cmp-kpi is-static">
+              <span className="cmp-kpi-icon tone-slate"><CIcon name="calendar" size={20} /></span>
+              <span className="cmp-kpi-text"><span className="cmp-kpi-label">دورة MAC</span><strong className="cmp-kpi-value">{formatMacCycleMonth(board.cycle_month)}</strong></span>
+            </div>
+            <div className="cmp-kpi is-static">
+              <span className="cmp-kpi-icon tone-purple"><CIcon name="users" size={20} /></span>
+              <span className="cmp-kpi-text"><span className="cmp-kpi-label">MAC المجمّع</span><strong className="cmp-kpi-value">{formatMacBalance(board.mac_count, board.included_mac)}</strong></span>
+            </div>
+            <div className="cmp-kpi is-static">
+              <span className="cmp-kpi-icon tone-green"><CIcon name="flag" size={20} /></span>
+              <span className="cmp-kpi-text"><span className="cmp-kpi-label">الرصيد المتبقي</span><strong className="cmp-kpi-value">{board.is_over_mac ? "تجاوز" : board.mac_remaining.toLocaleString("ar")}</strong></span>
+            </div>
+            <div className="cmp-kpi is-static">
+              <span className="cmp-kpi-icon tone-amber"><CIcon name="alert" size={20} /></span>
+              <span className="cmp-kpi-text"><span className="cmp-kpi-label">{board.is_over_mac ? "رسوم التجاوز" : "حالة الرصيد"}</span><strong className="cmp-kpi-value">{board.is_over_mac ? `$${board.estimated_over_mac_charge.toFixed(0)}` : "ضمن الخطة"}</strong></span>
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="cmp-card ch-note">
         <div>
           <strong>فوترة MAC مستقلة لكل قناة</strong>
           <small>
@@ -656,211 +698,128 @@ export default function ChannelsPage() {
               : "كل قناة لها اشتراك وحصة MAC وOver MAC منفصلة. التفاصيل في صفحة الفوترة."}
           </small>
         </div>
-        <span className="billing-per-channel-badge">مستقل</span>
+        <span className="cmp-status-badge tone-green">مستقل</span>
       </section>
 
-      {board && (
-        <section className="admin-stats-row admin-stats-row-brand">
-          <article className="admin-stat-card admin-stat-card-brand">
-            <span>دورة MAC</span>
-            <strong>{formatMacCycleMonth(board.cycle_month)}</strong>
-          </article>
-          <article className="admin-stat-card admin-stat-card-brand">
-            <span>MAC المجمّع</span>
-            <strong>{formatMacBalance(board.mac_count, board.included_mac)}</strong>
-          </article>
-          <article className="admin-stat-card admin-stat-card-brand">
-            <span>الرصيد المتبقي</span>
-            <strong>{board.is_over_mac ? "تجاوز الحد" : board.mac_remaining.toLocaleString("ar")}</strong>
-          </article>
-          <article className="admin-stat-card admin-stat-card-brand">
-            <span>{board.is_over_mac ? "رسوم Over MAC التقديرية" : "حالة الرصيد"}</span>
-            <strong>
-              {board.is_over_mac ? `$${board.estimated_over_mac_charge.toFixed(0)}` : "ضمن الخطة"}
-            </strong>
-          </article>
-        </section>
-      )}
-
-      <section className="admin-stats-row admin-stats-row-brand">
-        <article className="admin-stat-card admin-stat-card-brand"><span>إجمالي القنوات</span><strong>{stats.total}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>WhatsApp</span><strong>{stats.whatsapp}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>قنوات نشطة</span><strong>{stats.active}</strong></article>
-        <article className="admin-stat-card admin-stat-card-brand"><span>WhatsApp متصل</span><strong>{stats.connected}</strong></article>
-      </section>
-
-      <section className={`channels-setup-banner ${setup.ready ? "ready" : "pending"}`}>
+      <section className="cmp-card ch-note">
         <div>
           <strong>{setup.title}</strong>
           <small>{setup.detail}</small>
         </div>
-        <span className="channels-setup-status">{setup.statusLabel}</span>
+        <span className={`cmp-status-badge tone-${setup.ready ? "green" : "amber"}`}>{setup.statusLabel}</span>
       </section>
 
       {boardPartial && (
-        <section className="card admin-note-card">
-          <p>تعذر تحميل تفاصيل MAC — القنوات معروضة من القائمة الأساسية. جرّب تحديث الصفحة.</p>
-        </section>
+        <p className="cmp-warn">تعذر تحميل تفاصيل MAC — القنوات معروضة من القائمة الأساسية. جرّب تحديث الصفحة.</p>
       )}
 
       {board?.is_over_mac && (
-        <section className="card admin-note-card">
-          <p>
-            إجمالي تجاوز MAC عبر القنوات: {board.over_mac_count.toLocaleString("ar")} MAC
-            {" "}({board.over_mac_blocks} × 100) ·
-            {" "}تقدير: ${board.estimated_over_mac_charge.toFixed(2)}
-          </p>
-        </section>
+        <p className="cmp-warn">
+          إجمالي تجاوز MAC عبر القنوات: {board.over_mac_count.toLocaleString("ar")} MAC
+          {" "}({board.over_mac_blocks} × 100) · تقدير: ${board.estimated_over_mac_charge.toFixed(2)}
+        </p>
       )}
 
-      <section className="card assignments-filter-card channels-filter-card">
-        <div className="assignments-filter-bar">
-          <div>
-            <strong>تصفية حسب الفرع</strong>
-            <small>اعرض قنوات فرع محدد</small>
-          </div>
-          <select
-            value={branchFilter}
-            onChange={(e) => {
-              const value = e.target.value;
-              setBranchFilter(value);
-              if (value) setOrganizationId(value);
-            }}
-          >
-            <option value="">كل الأفرع</option>
-            {(organizations.data ?? []).map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
+      <section className="cmp-list-card">
+        <div className="cmp-list-top">
+          <div className="cmp-status-tabs" role="tablist">
+            {[
+              ["", "كل الحالات"],
+              ["active", "نشطة"],
+              ["pending", "قيد الإعداد"],
+              ["disconnected", "غير متصلة"],
+              ["suspended", "موقوفة"]
+            ].map(([value, label]) => (
+              <button key={value || "all"} type="button" className={`cmp-status-tab${statusFilter === value ? " is-active" : ""}`} onClick={() => setStatusFilter(value)}>
+                {label}
+              </button>
             ))}
-          </select>
-        </div>
-      </section>
-
-      <section className="card admin-table-card channels-table-card">
-        <div className="admin-table-header assignments-table-title">
-          <div>
-            <h2>جدول القنوات</h2>
-            <small>{filtered.length} قناة · MAC · WhatsApp · إجراءات</small>
           </div>
         </div>
-
-        <div className="channels-table-toolbar">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث بالاسم أو الفرع أو رقم WhatsApp"
-          />
-          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-            <option value="">كل الأنواع</option>
-            {CHANNEL_TYPE_OPTIONS.map((item) => (
-              <option key={item} value={item}>{formatChannelType(item)}</option>
-            ))}
-          </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">كل الحالات</option>
-            <option value="active">نشطة</option>
-            <option value="pending">قيد الإعداد</option>
-            <option value="disconnected">غير متصلة</option>
-            <option value="suspended">موقوفة</option>
-          </select>
-          <select value={macFilter} onChange={(e) => setMacFilter(e.target.value)}>
-            <option value="">كل MAC</option>
-            <option value="active">قنوات لها MAC</option>
-            <option value="idle">بدون MAC</option>
-            <option value="over">عند تجاوز الرصيد</option>
-          </select>
-          {(channelsQuery.isError || usageBoard.isError) && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => {
-                void channelsQuery.refetch();
-                void usageBoard.refetch();
-              }}
-            >
-              إعادة المحاولة
-            </button>
-          )}
+        <div className="cmp-toolbar-wrap">
+          <div className="cmp-toolbar">
+            <label className="cmp-search">
+              <CIcon name="search" size={16} />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="بحث بالاسم أو الفرع أو الرقم" aria-label="بحث في القنوات" />
+            </label>
+            <label className="cmp-select">
+              <select value={branchFilter} aria-label="الفرع" onChange={(e) => { const value = e.target.value; setBranchFilter(value); if (value) setOrganizationId(value); }}>
+                <option value="">كل الأفرع</option>
+                {(organizations.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label className="cmp-select">
+              <select value={typeFilter} aria-label="النوع" onChange={(e) => setTypeFilter(e.target.value)}>
+                <option value="">كل الأنواع</option>
+                {CHANNEL_TYPE_OPTIONS.map((item) => <option key={item} value={item}>{formatChannelType(item)}</option>)}
+              </select>
+            </label>
+            <label className="cmp-select">
+              <select value={macFilter} aria-label="MAC" onChange={(e) => setMacFilter(e.target.value)}>
+                <option value="">كل MAC</option>
+                <option value="active">قنوات لها MAC</option>
+                <option value="idle">بدون MAC</option>
+                <option value="over">عند تجاوز الرصيد</option>
+              </select>
+            </label>
+            {(channelsQuery.isError || usageBoard.isError) && (
+              <button type="button" className="cmp-btn cmp-btn-sm" onClick={() => { void channelsQuery.refetch(); void usageBoard.refetch(); }}>إعادة المحاولة</button>
+            )}
+          </div>
         </div>
-
-        <div className="admin-table-wrap">
-          <table className="admin-erp-table channels-erp-table channels-erp-table-compact">
+        <div className="cmp-table-scroll">
+          <table className="cmp-table">
             <thead>
               <tr>
-                <th>القناة</th>
+                <th className="cmp-sticky-name">القناة</th>
                 <th>الفرع</th>
                 <th>النوع</th>
                 <th>MAC</th>
-                <th>WhatsApp Business</th>
-                <th>حالة القناة</th>
-                <th>إجراءات</th>
+                <th>واتساب</th>
+                <th>الحالة</th>
+                <th className="cmp-sticky-actions">إجراءات</th>
               </tr>
             </thead>
             <tbody>
-              {isLoading && (
-                <tr><td colSpan={7} className="admin-table-empty">جاري التحميل…</td></tr>
-              )}
+              {isLoading && <tr><td colSpan={7}><p className="cmp-empty-inline">جاري التحميل…</p></td></tr>}
               {loadError && (
-                <tr>
-                  <td colSpan={7} className="admin-table-empty">
-                    تعذر تحميل القنوات. تحقق من الصلاحيات أو اتصال الخادم.
-                  </td>
-                </tr>
+                <tr><td colSpan={7}><p className="cmp-inline-error cmp-table-error">تعذر تحميل القنوات. تحقق من الصلاحيات أو اتصال الخادم.</p></td></tr>
               )}
               {!isLoading && !loadError && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="admin-table-empty">
-                    {visibleRows.length === 0
-                      ? "لا توجد قنوات بعد. أضف قناة من الزر أعلاه."
-                      : "لا توجد نتائج مطابقة للبحث أو التصفية."}
+                  <td colSpan={7}>
+                    <p className="cmp-empty-inline">{visibleRows.length === 0 ? "لا توجد قنوات بعد. أضف قناة من الزر أعلاه." : "لا توجد نتائج مطابقة للبحث أو التصفية."}</p>
                   </td>
                 </tr>
               )}
               {filtered.map((item) => (
                 <tr key={item.channel_id}>
-                  <td>
-                    <div className="channels-name-cell">
-                      <strong title={item.channel_name}>{item.channel_name}</strong>
-                      {item.whatsapp_phone && <small dir="ltr">{item.whatsapp_phone}</small>}
-                    </div>
+                  <td className="cmp-sticky-name" data-label="القناة">
+                    <strong title={item.channel_name}>{item.channel_name}</strong>
+                    {item.whatsapp_phone && <small dir="ltr"> {item.whatsapp_phone}</small>}
                   </td>
-                  <td>{orgMap.get(item.organization_id) ?? "—"}</td>
-                  <td>
-                    <span className={channelTypeClass(item.channel_type)}>{formatChannelType(item.channel_type)}</span>
-                  </td>
-                  <td>{renderMacCell(item)}</td>
-                  <td>{renderWhatsAppCell(item)}</td>
-                  <td>
-                    <span className={channelStatusClass(item.channel_status)}>{formatChannelStatus(item.channel_status)}</span>
-                  </td>
-                  <td>
-                    <div className="admin-actions channels-row-actions">
-                      <Link to={`/channels/${item.channel_id}/mac`} className="secondary-button">
-                        MAC
-                      </Link>
+                  <td data-label="الفرع">{orgMap.get(item.organization_id) ?? "—"}</td>
+                  <td data-label="النوع"><span className="cmp-mini-tag">{formatChannelType(item.channel_type)}</span></td>
+                  <td data-label="MAC">{renderMacCell(item)}</td>
+                  <td data-label="واتساب">{renderWhatsAppCell(item)}</td>
+                  <td className="col-status" data-label="الحالة"><span className={`cmp-status-badge tone-${statusTone(item.channel_status)}`}>{formatChannelStatus(item.channel_status)}</span></td>
+                  <td className="cmp-sticky-actions" data-label="إجراءات">
+                    <div className="cmp-row-actions">
+                      <Link to={`/channels/${item.channel_id}/mac`} className="cmp-btn cmp-btn-sm">MAC</Link>
                       {canManage && (() => {
                         const resume = resumeConnect(item);
                         if (resume && "href" in resume) return <Link to={resume.href} className="cmp-btn cmp-btn-sm cmp-btn-primary">إكمال الربط</Link>;
                         if (resume?.run === "messaging") return <button type="button" className="cmp-btn cmp-btn-sm cmp-btn-primary" onClick={() => openExisting(item)}>إكمال الربط</button>;
                         if (resume) return <button type="button" className="cmp-btn cmp-btn-sm cmp-btn-primary" onClick={() => activateWidget(item.channel_id)}>إكمال الربط</button>;
-                        if (MESSAGING_TYPES.has(item.channel_type)) return <button type="button" className="secondary-button" onClick={() => openExisting(item)}>إعادة الفحص</button>;
-                        if (item.channel_type === "whatsapp" && item.whatsapp_phone) {
-                          return <Link to={`/whatsapp-connect?channel=${item.channel_id}`} className="secondary-button">الربط</Link>;
-                        }
-                        if (item.channel_type === "instagram") return <Link to={`/instagram-connect?channel=${item.channel_id}`} className="secondary-button">ربط IG</Link>;
-                        if (item.channel_type === "messenger") return <Link to={`/messenger-connect?channel=${item.channel_id}`} className="secondary-button">ربط MSG</Link>;
-                        if (item.channel_type === "web_chat") return <button type="button" className="secondary-button" onClick={() => activateWidget(item.channel_id)}>رمز الودجت</button>;
+                        if (MESSAGING_TYPES.has(item.channel_type)) return <button type="button" className="cmp-btn cmp-btn-sm" onClick={() => openExisting(item)}>إعادة الفحص</button>;
+                        if (item.channel_type === "whatsapp" && item.whatsapp_phone) return <Link to={`/whatsapp-connect?channel=${item.channel_id}`} className="cmp-btn cmp-btn-sm">الربط</Link>;
+                        if (item.channel_type === "instagram") return <Link to={`/instagram-connect?channel=${item.channel_id}`} className="cmp-btn cmp-btn-sm">ربط</Link>;
+                        if (item.channel_type === "messenger") return <Link to={`/messenger-connect?channel=${item.channel_id}`} className="cmp-btn cmp-btn-sm">ربط</Link>;
+                        if (item.channel_type === "web_chat") return <button type="button" className="cmp-btn cmp-btn-sm" onClick={() => activateWidget(item.channel_id)}>الودجت</button>;
                         return null;
                       })()}
-                      <Link to="/inbox" className="secondary-button">الوارد</Link>
-                      {canManage && (
-                        <button
-                          type="button"
-                          className="secondary-button channels-archive-btn"
-                          onClick={() => void archiveChannel(item)}
-                        >
-                          أرشفة
-                        </button>
-                      )}
+                      <Link to="/inbox" className="cmp-btn cmp-btn-sm">الوارد</Link>
+                      {canManage && <button type="button" className="cmp-btn cmp-btn-sm" onClick={() => void archiveChannel(item)}>أرشفة</button>}
                     </div>
                   </td>
                 </tr>
