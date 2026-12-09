@@ -2,6 +2,44 @@
 .an { gap: 14px; }
 .an .rp-filters { flex-wrap: wrap; }
 .an .rp-filters input[type="date"] { border: 0; background: transparent; color: inherit; font: inherit; }
+.an-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: 4px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--cmp-line);
+}
+.an-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--cmp-line);
+  border-radius: 10px;
+  background: var(--cmp-card);
+  color: var(--muted);
+}
+.an-field > span {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.an-field select {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  min-width: 0;
+  max-width: 180px;
+  cursor: pointer;
+}
+.an-field:focus-within { border-color: var(--primary); }
 .an-section { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); }
 .an-questions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .an-questions .an-finding { margin-top: 8px; }
@@ -55,4 +93,13 @@
 @media (max-width: 760px) {
   .an-findings { grid-template-columns: 1fr; }
   .an .cmp-table td { white-space: normal; }
+  .an-scope {
+    width: 100%;
+    display: grid;
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+  .an-field { width: 100%; min-width: 0; }
+  .an-field select { flex: 1; width: 100%; max-width: none; }
 }
