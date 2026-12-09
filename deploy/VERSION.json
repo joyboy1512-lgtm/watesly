@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "1890711",
-    "git_commit_message": "Merge campaign wizard redesign into production-unified (#246)",
+    "git_commit": "469c4a8",
+    "git_commit_message": "Merge reports redesign into production-unified (#247)",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.76",
+    "frontend_version": "0.33.77",
     "live_assets": {
-      "js": "index-BEh2caVY.js",
-      "css": "index-B5Dd51yy.css"
+      "js": "index-DCrIExBt.js",
+      "css": "index-zljvlRvr.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.76",
+    "frontend": "0.33.77",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "1890711",
-  "notes": "Campaign create wizard: approved four-step design"
+  "commit": "469c4a8",
+  "notes": "Reports page redesign: 9 tabs, shared filters, Campaigns design system, AR/EN"
 }
