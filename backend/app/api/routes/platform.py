@@ -1228,7 +1228,11 @@ async def channel_integrations(
             "note": "Meta Messenger — ربط صفحة فيسبوك والرد من الوارد",
             "enabled": flags.get("messenger_channel", False),
         },
-        "telegram": {"status": "planned", "note": "Bot token — قريباً"},
+        "telegram": {"status": "active", "note": "Telegram Bot — فحص getMe ثم استقبال الرسائل"},
+        "tiktok": {"status": "active", "note": "TikTok — فحص الحساب ثم رابط الاستقبال"},
+        "viber": {"status": "active", "note": "Viber Bot — فحص الحساب وتسجيل الاستقبال"},
+        "line": {"status": "active", "note": "LINE Official Account — فحص القناة ثم رابط الاستقبال"},
+        "wechat": {"status": "active", "note": "WeChat Official Account — فحص التطبيق ورمز التحقق"},
         "email": {"status": "scaffold", "note": "يمكن إنشاء قناة Email الآن وربط SMTP لاحقاً"},
         "web_chat": {
             "status": "active",
