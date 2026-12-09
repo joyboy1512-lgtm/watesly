@@ -7048,12 +7048,17 @@ html[dir="rtl"] .assignments-member-avatar:active::after {
 .ch-catalog-card.is-instagram { background: linear-gradient(180deg, #fde8f3, var(--cmp-card) 58%); }
 .ch-catalog-card.is-messenger { background: linear-gradient(180deg, var(--cmp-blue-soft), var(--cmp-card) 58%); }
 .ch-catalog-card.is-web_chat { background: linear-gradient(180deg, var(--cmp-teal-soft), var(--cmp-card) 58%); }
+.ch-catalog-card.is-tiktok { background: linear-gradient(180deg, #f3f4f6, var(--cmp-card) 58%); }
+.ch-catalog-card.is-telegram { background: linear-gradient(180deg, #e7f5fc, var(--cmp-card) 58%); }
+.ch-catalog-card.is-viber { background: linear-gradient(180deg, #eeeaff, var(--cmp-card) 58%); }
+.ch-catalog-card.is-line { background: linear-gradient(180deg, #e7f9ee, var(--cmp-card) 58%); }
+.ch-catalog-card.is-wechat { background: linear-gradient(180deg, #e9fbe6, var(--cmp-card) 58%); }
 .ch-catalog-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .ch-catalog-top > div { display: grid; gap: 6px; min-width: 0; }
 .ch-catalog-top h3 { margin: 0; font-size: 16px; line-height: 1.4; }
 .ch-catalog-badge {
   display: inline-flex;
-  margin-bottom: 6px;
+  justify-self: start;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--cmp-green-soft);
@@ -7061,6 +7066,7 @@ html[dir="rtl"] .assignments-member-avatar:active::after {
   font-size: 11px;
   font-weight: 800;
 }
+.ch-catalog-badge.is-beta { background: #fff4d6; color: #9a6700; }
 .ch-catalog-card p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
 .ch-catalog-connect { align-self: flex-end; min-width: 88px; background: #fff; }
 .ch-catalog-empty { margin: 0; color: var(--muted); }

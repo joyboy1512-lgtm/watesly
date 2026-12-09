@@ -1,4 +1,4 @@
-export type ChannelType = "whatsapp" | "telegram" | "instagram" | "messenger" | "email" | "sms" | "web_chat";
+export type ChannelType = "whatsapp" | "telegram" | "tiktok" | "viber" | "line" | "wechat" | "instagram" | "messenger" | "email" | "sms" | "web_chat";
 
 export type ChannelRow = {
   channel_id: string;
@@ -54,7 +54,11 @@ export type ChannelUsageBoard = {
 
 export const CHANNEL_TYPE_LABELS: Record<string, string> = {
   whatsapp: "WhatsApp",
-  telegram: "Telegram",
+  telegram: "تيليجرام",
+  tiktok: "تيك توك",
+  viber: "فايبر",
+  line: "LINE",
+  wechat: "وي تشات",
   instagram: "Instagram",
   messenger: "Messenger",
   email: "Email",
@@ -64,7 +68,11 @@ export const CHANNEL_TYPE_LABELS: Record<string, string> = {
 
 export const CHANNEL_PURPOSES: Record<string, string> = {
   whatsapp: "محادثات · حملات · قوالب · أتمتة · CRM",
-  telegram: "رسائل فورية · دعم العملاء",
+  telegram: "بوت تيليجرام · دعم فوري",
+  tiktok: "رسائل تيك توك · تفاعل العملاء",
+  viber: "بوت فايبر · دعم العملاء",
+  line: "حساب LINE الرسمي · ردود",
+  wechat: "حساب وي تشات الرسمي · خدمة",
   instagram: "رسائل Direct · تفاعل العملاء",
   messenger: "Messenger · ردود وخدمة",
   email: "بريد · تذاكر ومتابعة",
@@ -74,7 +82,11 @@ export const CHANNEL_PURPOSES: Record<string, string> = {
 
 export const CHANNEL_TYPE_HINTS: Record<string, string> = {
   whatsapp: "القناة الرئيسية للمحادثات والحملات عبر WhatsApp Business API.",
-  telegram: "استقبال وإرسال رسائل Telegram للدعم.",
+  telegram: "الصق رمز البوت. يُفحص عبر getMe ثم يُسجَّل رابط الاستقبال.",
+  tiktok: "الصق رمز الوصول. يُفحص الحساب، ثم انسخ رابط الاستقبال إلى لوحة تيك توك.",
+  viber: "الصق رمز المصادقة. يُفحص الحساب ويُسجَّل رابط الاستقبال.",
+  line: "الصق رمز القناة وسرّها. يُفحص الحساب ثم تلصق رابط الاستقبال في LINE.",
+  wechat: "أدخل معرف التطبيق وسرّه. يُفحص الاتصال ثم تضع رابط الاستقبال ورمز التحقق في لوحة وي تشات.",
   instagram: "ردود رسائل Instagram Direct من صندوق الوارد.",
   messenger: "اربط صفحة فيسبوك ثم استقبل/أرسل من الوارد.",
   email: "يمكن إنشاء القناة الآن وربط SMTP/IMAP لاحقاً.",
@@ -102,6 +114,10 @@ export const CHANNEL_STATUS_LABELS: Record<string, string> = {
 export const CHANNEL_TYPE_OPTIONS: ChannelType[] = [
   "whatsapp",
   "telegram",
+  "tiktok",
+  "viber",
+  "line",
+  "wechat",
   "instagram",
   "messenger",
   "email",
