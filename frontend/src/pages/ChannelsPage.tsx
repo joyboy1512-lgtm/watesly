@@ -194,6 +194,10 @@ export default function ChannelsPage() {
   );
 
   const board = usageBoard.data;
+  const typeRows = useMemo(
+    () => allRows.filter((item) => item.channel_type === type),
+    [allRows, type]
+  );
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -410,6 +414,31 @@ export default function ChannelsPage() {
       .catch((error) => toastStore.getState().show(formatApiError(error), "error"));
   }
 
+  function channelIdentity(channel: ChannelRow) {
+    if (channel.channel_type === "whatsapp") return channel.whatsapp_phone || channel.whatsapp_verified_name || "بانتظار الربط";
+    if (channel.channel_type === "web_chat") return channel.external_id ? "رمز الودجت محفوظ" : "—";
+    return channel.external_id || "—";
+  }
+
+  function connectAnother() {
+    setCreatedId("");
+    setSaved(false);
+    setSavedToken("");
+    setName("");
+    setWabaId("");
+    setPhoneNumberId("");
+    setDisplayPhone("");
+    setVerifiedName("");
+    setAccessToken("");
+    setPageId("");
+    setIgUserId("");
+    setAppId("");
+    setAppSecret("");
+    setReadinessDetail("");
+    setWebhookUrl("");
+    setVerifyToken("");
+  }
+
   function openExisting(channel: ChannelRow) {
     setType(channel.channel_type);
     setName(channel.channel_name);
@@ -498,16 +527,20 @@ export default function ChannelsPage() {
       )}
 
       {step === "form" && canManage && (
+        <>
         <article className="ch-setup cmp-card">
           {saved ? (
             <div className="ch-setup-done">
               <h2>تم حفظ {catalogTitle}</h2>
-              <p>{name} أصبحت ضمن قنواتي.</p>
+              <p>{name} ظهرت في جدول {catalogTitle} بالأسفل.</p>
               {type === "web_chat" && savedToken && <p dir="ltr">رمز الودجت: {savedToken}</p>}
               {readinessDetail && <p>{readinessDetail}</p>}
               {webhookUrl && <p dir="ltr">Webhook: {webhookUrl}</p>}
               {verifyToken && <p dir="ltr">Verify token: {verifyToken}</p>}
-              <button type="button" className="cmp-btn cmp-btn-primary" onClick={() => setStep("list")}>العودة إلى قنواتي</button>
+              <div className="ch-setup-actions">
+                <button type="button" className="cmp-btn cmp-btn-primary" onClick={connectAnother}>ربط قناة أخرى</button>
+                <button type="button" className="cmp-btn" onClick={() => setStep("list")}>العودة إلى قنواتي</button>
+              </div>
             </div>
           ) : (
             <form className="ch-setup-form" onSubmit={create}>
@@ -562,6 +595,55 @@ export default function ChannelsPage() {
             </form>
           )}
         </article>
+        <section className="card admin-table-card channels-table-card ch-type-table">
+          <div className="admin-table-header assignments-table-title">
+            <div>
+              <h2>قنوات {catalogTitle}</h2>
+              <small>{typeRows.length.toLocaleString("ar")} قناة من هذا النوع فقط، ومنها المحفوظة الآن</small>
+            </div>
+          </div>
+          <div className="admin-table-wrap">
+            <table className="admin-erp-table channels-erp-table channels-erp-table-compact">
+              <thead>
+                <tr>
+                  <th>القناة</th>
+                  <th>الفرع</th>
+                  <th>المعرّف</th>
+                  <th>الحالة</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {typeRows.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="admin-table-empty">لا توجد قنوات {catalogTitle} بعد. تظهر هنا بعد الحفظ.</td>
+                  </tr>
+                )}
+                {typeRows.map((item) => (
+                  <tr key={item.channel_id} className={item.channel_id === createdId ? "is-just-saved" : undefined}>
+                    <td>
+                      <div className="channels-name-cell">
+                        <strong title={item.channel_name}>{item.channel_name}</strong>
+                      </div>
+                    </td>
+                    <td>{orgMap.get(item.organization_id) ?? "—"}</td>
+                    <td dir="ltr">{channelIdentity(item)}</td>
+                    <td><span className={channelStatusClass(item.channel_status)}>{formatChannelStatus(item.channel_status)}</span></td>
+                    <td>
+                      <div className="admin-actions channels-row-actions">
+                        <Link to="/inbox" className="secondary-button">الوارد</Link>
+                        {item.channel_status !== "active" && (
+                          <button type="button" className="cmp-btn cmp-btn-sm cmp-btn-primary" onClick={() => openExisting(item)}>إكمال الربط</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        </>
       )}
 
       {step === "list" && <>

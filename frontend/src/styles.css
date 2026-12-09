@@ -7094,6 +7094,9 @@ html[dir="rtl"] .assignments-member-avatar:active::after {
 .ch-setup-form p, .ch-setup-done p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
 .ch-setup-form .cmp-btn, .ch-setup-done .cmp-btn { justify-self: start; }
 .ch-setup-done h2 { margin: 0; font-size: 18px; }
+.ch-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ch-type-table { margin-top: 4px; }
+.ch-type-table tr.is-just-saved td { background: var(--cmp-green-soft); }
 @media (max-width: 1100px) {
   .ch-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
