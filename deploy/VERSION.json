@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "469c4a8",
-    "git_commit_message": "Merge reports redesign into production-unified (#247)",
+    "git_commit": "ca6e1b5",
+    "git_commit_message": "Merge analytics intelligence into production-unified (#248)",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.77",
+    "frontend_version": "0.33.78",
     "live_assets": {
-      "js": "index-DCrIExBt.js",
-      "css": "index-zljvlRvr.css"
+      "js": "index-DN8VnGun.js",
+      "css": "index-BgLXFQOv.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.77",
+    "frontend": "0.33.78",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "469c4a8",
-  "notes": "Reports page redesign: 9 tabs, shared filters, Campaigns design system, AR/EN"
+  "commit": "ca6e1b5",
+  "notes": "Analytics analysis layer: what changed, possible factors, and ranked actions. No new backend."
 }
