@@ -483,7 +483,7 @@ export default function AnalyticsPage() {
             </div>
           )}
           <div className="an-scope">
-            <label className="an-field">
+            <label className="an-field is-channel">
               <span>{t("analyticsUi.filters.channel")}</span>
               <select value={channelId} aria-label={t("analyticsUi.filters.channel")} onChange={(event) => setFilter("channel", event.target.value)}>
                 <option value="">{t("analyticsUi.filters.allChannels")}</option>
@@ -492,7 +492,7 @@ export default function AnalyticsPage() {
                 ))}
               </select>
             </label>
-            <label className="an-field">
+            <label className="an-field is-team">
               <span>{t("analyticsUi.filters.team")}</span>
               <select value={teamId} aria-label={t("analyticsUi.filters.team")} onChange={(event) => setFilter("team", event.target.value)}>
                 <option value="">{t("analyticsUi.filters.allTeams")}</option>
@@ -501,7 +501,7 @@ export default function AnalyticsPage() {
                 ))}
               </select>
             </label>
-            <label className="an-field">
+            <label className="an-field is-member">
               <span>{t("analyticsUi.filters.member")}</span>
               <select value={memberId} aria-label={t("analyticsUi.filters.member")} onChange={(event) => setFilter("member", event.target.value)}>
                 <option value="">{t("analyticsUi.filters.allMembers")}</option>
