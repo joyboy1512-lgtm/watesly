@@ -325,6 +325,13 @@ button { cursor: pointer; }
   flex-direction: column;
 }
 
+/* Desktop monitors wash #e9edef into the white cards. A slightly deeper canvas keeps the same cool ground the phone already shows. */
+@media (min-width: 901px) {
+  :root:not([data-theme="dark"]) {
+    --bg: #d7e1e6;
+  }
+}
+
 .topbar {
   height: 72px;
   background: var(--panel);
