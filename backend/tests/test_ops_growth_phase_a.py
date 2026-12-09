@@ -85,7 +85,9 @@ def test_inbox_frontend_closing_note_and_snooze_affordance() -> None:
     inbox = read("../frontend/src/pages/InboxPage.tsx")
     helpers = read("../frontend/src/lib/inboxHelpers.ts")
     assignments = read("../frontend/src/pages/AssignmentsPage.tsx")
-    automations = read("../frontend/src/pages/AutomationsPage.tsx")
+    automations = read("../frontend/src/pages/AutomationsPage.tsx") + read(
+        "../frontend/src/components/automations/AutomationViews.tsx"
+    )
     assert "closing_note" in inbox
     assert "snoozed" in inbox
     assert "formatSnoozedUntil" in helpers
