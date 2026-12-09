@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Channel catalog
+
+| Item | Value |
+|------|-------|
+| Commit | `4215de8` (PR #258) |
+| Alembic | `0081_contact_avatar_url` (no migration) |
+| Frontend | `0.33.88` |
+| Live assets | `index-05DmO5fU.js`, `index-BAlZmHaA.css` |
+| Rollback | redeploy `b684fa2` (0.33.87) |
+
 ### Production snapshot (2026-12-09) — Campaign filter text
 
 | Item | Value |
