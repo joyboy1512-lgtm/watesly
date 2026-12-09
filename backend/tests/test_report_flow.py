@@ -170,3 +170,35 @@ async def test_campaign_flow_keeps_reply_empty_and_attributes_only_the_source(db
 
     with pytest.raises(ValueError, match="CAMPAIGN_NOT_FOUND"):
         await campaign_flow(db, account_id=ws["account"].id, scope=build_scope(30), campaign_id=uuid.uuid4())
+
+
+@pytest.mark.asyncio
+async def test_campaign_period_follows_activity_not_creation(db: AsyncSession):
+    ws = await make_workspace(db)
+    now = datetime.now(UTC)
+    recent = await make_campaign(
+        db,
+        ws,
+        name="recent-activity",
+        status=CampaignStatus.COMPLETED,
+        recipient_statuses=[CampaignRecipientStatus.READ],
+        started_at=now,
+        with_messages=False,
+    )
+    recent.created_at = now - timedelta(days=40)
+    await make_campaign(
+        db,
+        ws,
+        name="old-activity",
+        status=CampaignStatus.COMPLETED,
+        recipient_statuses=[CampaignRecipientStatus.SENT],
+        started_at=now - timedelta(days=40),
+        with_messages=False,
+    )
+    await db.flush()
+
+    story = await campaign_flow(db, account_id=ws["account"].id, scope=build_scope(30), campaign_id=None)
+    assert story["campaigns"] == 1
+    assert story["metrics"]["recipients"] == 1
+    assert story["metrics"]["read"] == 1
+    assert story["metrics"]["sent"] == 1

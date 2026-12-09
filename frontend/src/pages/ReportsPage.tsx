@@ -96,7 +96,8 @@ export default function ReportsPage() {
     const channel = searchParams.get("channel");
     const team = searchParams.get("team");
     const member = searchParams.get("member");
-    if (!from && !to && !channel && !team && !member) return;
+    const line = searchParams.get("wa");
+    if (!from && !to && !channel && !team && !member && !line) return;
     setFilters((current) => {
       const next = { ...current };
       let changed = false;
@@ -110,6 +111,10 @@ export default function ReportsPage() {
           next.dateTo = preset === "custom" ? to : current.dateTo;
           changed = true;
         }
+      }
+      if (searchParams.get("tab") === "campaigns" && line && current.channelId !== line) {
+        next.channelId = line;
+        changed = true;
       }
       if (searchParams.get("tab") !== "campaigns") {
         if (channel && current.channelId !== channel) {
@@ -170,6 +175,21 @@ export default function ReportsPage() {
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false
   });
+  useEffect(() => {
+    const rows = accounts.data;
+    if (!rows || !location) return;
+    setFilters((current) => {
+      if (!current.channelId) return current;
+      if (location.tab.id === "campaigns") {
+        if (rows.some((item) => item.id === current.channelId)) return current;
+        const match = rows.find((item) => item.channel_id === current.channelId);
+        return match ? { ...current, channelId: match.id } : { ...current, channelId: "" };
+      }
+      if (rows.some((item) => item.channel_id === current.channelId)) return current;
+      const match = rows.find((item) => item.id === current.channelId);
+      return match?.channel_id ? { ...current, channelId: match.channel_id } : { ...current, channelId: "" };
+    });
+  }, [accounts.data, location]);
   const teamOptions = useQuery({
     queryKey: ["assignment-teams"],
     queryFn: async () => (await api.get<TeamDef[]>("/assignments/teams")).data,
