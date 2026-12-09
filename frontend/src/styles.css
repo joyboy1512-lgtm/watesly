@@ -6998,6 +6998,53 @@ html[dir="rtl"] .assignments-member-avatar:active::after {
 
 /* Channels page */
 .channels-page { display: grid; gap: 16px; }
+.channels-page .card,
+.channels-page .channels-setup-banner,
+.channels-page .admin-stat-card {
+  border-color: var(--cmp-line);
+  border-radius: var(--cmp-radius);
+  box-shadow: var(--cmp-shadow);
+}
+.ch-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ch-catalog-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 220px;
+  padding: 16px;
+  background: var(--cmp-card);
+  border: 1px solid var(--cmp-line);
+  border-radius: var(--cmp-radius);
+  box-shadow: var(--cmp-shadow);
+}
+.ch-catalog-card h2 { margin: 0; font-size: 16px; line-height: 1.35; }
+.ch-catalog-card p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.ch-catalog-card .cmp-btn { margin-top: auto; width: 100%; }
+.ch-setup { padding: 16px; max-width: 560px; }
+.ch-setup-form { display: grid; gap: 12px; }
+.ch-setup-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.ch-setup-form select,
+.ch-setup-form input {
+  height: 40px;
+  border: 1px solid var(--cmp-line);
+  border-radius: 10px;
+  padding: 0 12px;
+  background: var(--cmp-card);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ch-setup-form p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.ch-setup-form .cmp-btn { justify-self: start; }
+@media (max-width: 900px) {
+  .ch-catalog-grid { grid-template-columns: 1fr; }
+}
 .channels-hero {
   display: flex;
   flex-wrap: wrap;
