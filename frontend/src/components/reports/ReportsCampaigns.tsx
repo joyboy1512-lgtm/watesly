@@ -13,7 +13,7 @@ import CampaignKpiCards from "../campaigns/CampaignKpiCards";
 import type { CampaignActionId } from "../campaigns/campaignActions";
 import { STATUS_META, formatDate, formatNumber, formatRate, statusLabel } from "../campaigns/campaignUi";
 import { Card, DataTable, Delta, ErrorState, Kpi, KpiGrid, Note, StatList, formatPercent, type Column } from "./ReportsKit";
-import { scopeParams, useReport, type ViewProps } from "./reportsData";
+import { scopeParams, useReport, workspaceBounds, type ViewProps } from "./reportsData";
 
 type ParamValue = string | number | string[] | undefined;
 
@@ -40,11 +40,17 @@ type CampaignFlow = {
   similar_reason: string | null;
 };
 
-function analyzeHref(id: string, range: { from: string | null; to: string | null }, channelId?: string | null) {
+function analyzeHref(
+  id: string,
+  range: { from: string | null; to: string | null },
+  channelId?: string | null,
+  whatsappAccountId?: string | null
+) {
   const params = new URLSearchParams({ tab: "campaigns", campaign: id, focus: "read" });
   if (range.from) params.set("from", range.from);
   if (range.to) params.set("to", range.to);
   if (channelId) params.set("channel", channelId);
+  if (whatsappAccountId) params.set("wa", whatsappAccountId);
   return `/analytics?${params.toString()}`;
 }
 
@@ -176,6 +182,7 @@ export function CampaignResultsView({ days, filters, timeZone, patchFilters, onT
   const storyParams = useMemo(
     () => ({
       ...scopeParams({ ...filters, preset: "custom", dateFrom: range.from ?? "", dateTo: range.to ?? "", channelId: "", teamId: "", memberId: "" }, days, timeZone),
+      ...(range.from && range.to ? workspaceBounds(range.from, range.to, timeZone) : {}),
       ...(filters.channelId ? { whatsapp_account_id: filters.channelId } : {}),
       ...(drawer ? { campaign_id: drawer.id } : {})
     }),
@@ -320,7 +327,7 @@ export function CampaignResultsView({ days, filters, timeZone, patchFilters, onT
                       <td className="is-num" data-label={c("readRate")}>{formatRate(row.metrics.read_rate)}</td>
                       <td className="rp-col-open" aria-label={t("reportsUi.table.open")}>
                         <Link
-                          to={analyzeHref(row.id, range, row.channel.id)}
+                          to={analyzeHref(row.id, range, row.channel.id, row.whatsapp_account_id)}
                           className="cmp-link-button"
                           onClick={(event) => event.stopPropagation()}
                         >

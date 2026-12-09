@@ -22,7 +22,7 @@ from app.models.conversation_event import ConversationEvent
 from app.models.deal import Deal
 from app.models.whatsapp_account import WhatsAppAccount
 from app.services.analytics import ReportScope
-from app.services.campaign_reporting import DELIVERED_STATUSES, SENT_STATUSES, rate, resolve_timezone
+from app.services.campaign_reporting import DELIVERED_STATUSES, SENT_STATUSES, campaign_activity_at, rate, resolve_timezone
 
 RECORD_LIMIT = 50
 SIMILAR_MIN_SENT = 30
@@ -393,10 +393,12 @@ async def flow_records(
 
 
 def _campaign_window(account_id: UUID, scope: ReportScope, whatsapp_account_id: UUID | None = None) -> list:
+    # The campaign report dates a row by its activity (start, else schedule, else creation).
+    activity = campaign_activity_at()
     clauses = [
         Campaign.account_id == account_id,
-        Campaign.created_at >= scope.since,
-        Campaign.created_at < scope.until,
+        activity >= scope.since,
+        activity < scope.until,
     ]
     if whatsapp_account_id is not None:
         clauses.append(Campaign.whatsapp_account_id == whatsapp_account_id)

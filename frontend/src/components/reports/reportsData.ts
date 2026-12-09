@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { zoneOffsetHours } from "../../lib/analyticsEngine";
 import { resolveRange, type ContactRow, type ReportFilters, type ReportTabId, type ReportViewId } from "../../lib/reportsHelpers";
 
 export type ViewProps = {
@@ -110,6 +111,24 @@ export type ServerTeam = {
 };
 
 export type TeamReport = { period_days: number; summary: SlaSummary & { csat: Csat }; agents: AgentRow[]; teams?: ServerTeam[] };
+
+function zoneSuffix(timeZone: string, isoDate: string) {
+  const offset = zoneOffsetHours(timeZone, new Date(`${isoDate}T12:00:00Z`));
+  const sign = offset >= 0 ? "+" : "-";
+  const hours = Math.trunc(Math.abs(offset));
+  const minutes = Math.round((Math.abs(offset) - hours) * 60);
+  return `${sign}${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+/** Inclusive calendar dates as workspace-local midnights, matching the campaign report. */
+export function workspaceBounds(from: string, to: string, timeZone: string) {
+  const [year, month, day] = to.split("-").map(Number);
+  const end = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+  return {
+    date_from: `${from}T00:00:00${zoneSuffix(timeZone, from)}`,
+    date_to: `${end}T00:00:00${zoneSuffix(timeZone, end)}`
+  };
+}
 
 export function scopeParams(filters: ReportFilters, days: number, timeZone: string): Record<string, string | number> {
   const params: Record<string, string | number> = { days };
