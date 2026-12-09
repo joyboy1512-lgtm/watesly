@@ -33,6 +33,7 @@ from app.services.analytics import (
     revenue_analytics,
     sla_metrics,
 )
+from app.services.analytics_depth import analytics_depth, load_report_scope
 from app.services.contact_management import (
     add_contact_tag,
     create_custom_field,
@@ -729,22 +730,49 @@ async def post_deal_activity(
     )
 
 
+async def analytics_filters(
+    days: int = Query(30, ge=1, le=365),
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    channel_id: UUID | None = None,
+    team_id: UUID | None = None,
+    membership_id: UUID | None = None,
+) -> dict:
+    return {
+        "days": days,
+        "date_from": date_from,
+        "date_to": date_to,
+        "channel_id": channel_id,
+        "team_id": team_id,
+        "membership_id": membership_id,
+    }
+
+
+async def _scoped(db: AsyncSession, context: AuthContext, filters: dict):
+    try:
+        return await load_report_scope(db, account_id=context.account_id, **filters)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @router.get("/analytics/agents")
 async def analytics_agents(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await agent_performance(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await agent_performance(db, account_id=context.account_id, days=scope.days, scope=scope)
 
 
 @router.get("/analytics/sla")
 async def analytics_sla(
-    days: int = Query(7, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await sla_metrics(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await sla_metrics(db, account_id=context.account_id, days=scope.days, scope=scope)
 
 
 @router.get("/analytics/csat")
@@ -760,82 +788,102 @@ async def analytics_csat(
 
 @router.get("/analytics/live")
 async def analytics_live(
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await live_dashboard(db, account_id=context.account_id)
+    scope = await _scoped(db, context, filters)
+    return await live_dashboard(db, account_id=context.account_id, scope=scope)
 
 
 @router.get("/analytics/overview")
 async def analytics_overview_route(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await analytics_overview(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await analytics_overview(db, account_id=context.account_id, days=scope.days, scope=scope)
 
 
 @router.get("/analytics/dashboard")
 async def analytics_dashboard_route(
-    days: int = Query(30, ge=1, le=90),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await dashboard_analytics(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await dashboard_analytics(db, account_id=context.account_id, days=min(scope.days, 90), scope=scope)
 
 
 @router.get("/analytics/time-series")
 async def analytics_time_series_route(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await message_time_series(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await message_time_series(db, account_id=context.account_id, days=scope.days, scope=scope)
 
 
 @router.get("/analytics/heatmap")
 async def analytics_heatmap_route(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await activity_heatmap(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await activity_heatmap(db, account_id=context.account_id, days=scope.days, scope=scope)
 
 
 @router.get("/analytics/customer-funnel")
 async def analytics_customer_funnel_route(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await customer_funnel(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await customer_funnel(db, account_id=context.account_id, days=scope.days, scope=scope)
 
 
 @router.get("/analytics/campaigns")
 async def analytics_campaigns_route(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await campaign_analytics(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await campaign_analytics(db, account_id=context.account_id, days=scope.days, scope=scope)
 
 
 @router.get("/analytics/revenue")
 async def analytics_revenue_route(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await revenue_analytics(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await revenue_analytics(db, account_id=context.account_id, days=scope.days, scope=scope)
 
 
 @router.get("/analytics/insights")
 async def analytics_insights_route(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
-    return await analytics_insights(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await analytics_insights(db, account_id=context.account_id, days=scope.days, scope=scope)
+
+
+@router.get("/analytics/depth")
+async def analytics_depth_route(
+    filters: dict = Depends(analytics_filters),
+    context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    scope = await _scoped(db, context, filters)
+    return await analytics_depth(db, account_id=context.account_id, scope=scope)
 
 
 @router.get("/ai/capabilities")
@@ -1211,7 +1259,7 @@ async def meta_capi_integration_status(
 
 @router.get("/growth/ctwa-dashboard")
 async def growth_ctwa_dashboard(
-    days: int = Query(30, ge=1, le=365),
+    filters: dict = Depends(analytics_filters),
     context: AuthContext = Depends(require_permissions(Permission.REPORTS_VIEW)),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1220,7 +1268,13 @@ async def growth_ctwa_dashboard(
         raise HTTPException(status_code=403, detail="CTWA_DASHBOARD_DISABLED")
     from app.services.ctwa_dashboard import get_ctwa_dashboard
 
-    return await get_ctwa_dashboard(db, account_id=context.account_id, days=days)
+    scope = await _scoped(db, context, filters)
+    return await get_ctwa_dashboard(
+        db,
+        account_id=context.account_id,
+        days=scope.days,
+        channel_id=scope.channel_id,
+    )
 
 
 class EcommerceConnectionCreate(BaseModel):

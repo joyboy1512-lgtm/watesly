@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import {
   type AgentRow,
+  type AnalyticsDepth,
   type AnalyticsInsight,
   type AnalyticsOverview,
   type CampaignAnalytics,
@@ -99,6 +100,19 @@ function iso(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function addOneCalendarDay(isoDate: string) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
+function zonedMidnight(isoDate: string, timeZone: string) {
+  const offset = zoneOffsetHours(timeZone, new Date(`${isoDate}T12:00:00Z`));
+  const sign = offset >= 0 ? "+" : "-";
+  const hours = Math.trunc(Math.abs(offset));
+  const minutes = Math.round((Math.abs(offset) - hours) * 60);
+  return `${isoDate}T00:00:00${sign}${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
 export default function AnalyticsPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -114,6 +128,26 @@ export default function AnalyticsPage() {
   const view = tab.views.find((item) => item === requestedView) ?? tab.views[0];
   const daysParam = Number(searchParams.get("days"));
   const days = PERIODS.includes(daysParam) ? daysParam : 30;
+  const channelId = searchParams.get("channel") ?? "";
+  const teamId = searchParams.get("team") ?? "";
+  const memberId = searchParams.get("member") ?? "";
+  const dateFrom = searchParams.get("from") ?? "";
+  const dateTo = searchParams.get("to") ?? "";
+  const scopeParams = {
+    days,
+    ...(dateFrom && dateTo
+      ? { date_from: zonedMidnight(dateFrom, timeZone), date_to: zonedMidnight(addOneCalendarDay(dateTo), timeZone) }
+      : {}),
+    ...(channelId ? { channel_id: channelId } : {}),
+    ...(teamId ? { team_id: teamId } : {}),
+    ...(memberId ? { membership_id: memberId } : {})
+  };
+  const setFilter = (key: string, value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next);
+  };
 
   useEffect(() => {
     const next = new URLSearchParams(searchParams);
@@ -148,59 +182,60 @@ export default function AnalyticsPage() {
   };
 
   const range = useMemo(() => {
+    if (dateFrom && dateTo) return { from: dateFrom, to: dateTo };
     const today = todayIn(timeZone);
     const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1));
     return { from: iso(start), to: iso(today) };
-  }, [days, timeZone]);
+  }, [dateFrom, dateTo, days, timeZone]);
   const campaignBase = useMemo(() => ({ archive: "active" as const, date_from: range.from, date_to: range.to }), [range]);
 
   const query = { staleTime: 60_000, refetchOnWindowFocus: false, placeholderData: keepPreviousData, retry: (count: number, error: unknown) => (error as { response?: { status?: number } })?.response?.status !== 403 && count < 1 };
 
   const overview = useQuery({
-    queryKey: ["analytics-overview", days],
-    queryFn: async ({ signal }) => (await api.get<AnalyticsOverview>("/platform/analytics/overview", { params: { days }, signal })).data,
+    queryKey: ["analytics-overview", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<AnalyticsOverview>("/platform/analytics/overview", { params: scopeParams, signal })).data,
     ...query,
     refetchInterval: tab.id === "overview" ? 15_000 : false
   });
   const series = useQuery({
-    queryKey: ["analytics-time-series", days],
-    queryFn: async ({ signal }) => (await api.get<{ series: TimeSeriesPoint[] }>("/platform/analytics/time-series", { params: { days }, signal })).data,
+    queryKey: ["analytics-time-series", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<{ series: TimeSeriesPoint[] }>("/platform/analytics/time-series", { params: scopeParams, signal })).data,
     ...query
   });
   const heatmap = useQuery({
-    queryKey: ["analytics-heatmap", days],
-    queryFn: async ({ signal }) => (await api.get<{ matrix: number[][]; peak: number }>("/platform/analytics/heatmap", { params: { days }, signal })).data,
+    queryKey: ["analytics-heatmap", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<{ matrix: number[][]; peak: number }>("/platform/analytics/heatmap", { params: scopeParams, signal })).data,
     ...query
   });
   const funnel = useQuery({
-    queryKey: ["analytics-funnel", days],
-    queryFn: async ({ signal }) => (await api.get<CustomerFunnel & { total_contacts?: number }>("/platform/analytics/customer-funnel", { params: { days }, signal })).data,
+    queryKey: ["analytics-funnel", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<CustomerFunnel & { total_contacts?: number }>("/platform/analytics/customer-funnel", { params: scopeParams, signal })).data,
     ...query
   });
   const platformCampaigns = useQuery({
-    queryKey: ["analytics-campaigns", days],
-    queryFn: async ({ signal }) => (await api.get<CampaignAnalytics>("/platform/analytics/campaigns", { params: { days }, signal })).data,
+    queryKey: ["analytics-campaigns", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<CampaignAnalytics>("/platform/analytics/campaigns", { params: scopeParams, signal })).data,
     ...query
   });
   const agents = useQuery({
-    queryKey: ["analytics-agents", days],
-    queryFn: async ({ signal }) => (await api.get<AgentRow[]>("/platform/analytics/agents", { params: { days }, signal })).data,
+    queryKey: ["analytics-agents", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<AgentRow[]>("/platform/analytics/agents", { params: scopeParams, signal })).data,
     ...query
   });
   const revenue = useQuery({
-    queryKey: ["analytics-revenue", days],
-    queryFn: async ({ signal }) => (await api.get<RevenueAnalytics>("/platform/analytics/revenue", { params: { days }, signal })).data,
+    queryKey: ["analytics-revenue", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<RevenueAnalytics>("/platform/analytics/revenue", { params: scopeParams, signal })).data,
     ...query
   });
   const insights = useQuery({
-    queryKey: ["analytics-insights", days],
-    queryFn: async ({ signal }) => (await api.get<{ insights: AnalyticsInsight[] }>("/platform/analytics/insights", { params: { days }, signal })).data,
+    queryKey: ["analytics-insights", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<{ insights: AnalyticsInsight[] }>("/platform/analytics/insights", { params: scopeParams, signal })).data,
     enabled: tab.id === "advisor",
     ...query
   });
   const ctwa = useQuery({
-    queryKey: ["ctwa-dashboard", days],
-    queryFn: async ({ signal }) => (await api.get<CtwaDashboard>("/platform/growth/ctwa-dashboard", { params: { days }, signal })).data,
+    queryKey: ["ctwa-dashboard", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<CtwaDashboard>("/platform/growth/ctwa-dashboard", { params: scopeParams, signal })).data,
     enabled: tab.id === "channels" && view === "growth",
     ...query
   });
@@ -236,19 +271,28 @@ export default function AnalyticsPage() {
     enabled: tab.id === "channels" && view === "ai",
     ...query
   });
+  const depth = useQuery({
+    queryKey: ["analytics-depth", scopeParams],
+    queryFn: async ({ signal }) => (await api.get<AnalyticsDepth>("/platform/analytics/depth", { params: scopeParams, signal })).data,
+    ...query
+  });
+  const scopedCampaignBase = useMemo(() => {
+    const accountId = depth.data?.options.channels.find((item) => item.id === channelId)?.whatsapp_account_id;
+    return accountId ? { ...campaignBase, whatsapp_account_id: [accountId] } : campaignBase;
+  }, [campaignBase, channelId, depth.data]);
   const campSummary = useQuery({
-    queryKey: campaignKeys.summary(campaignBase),
-    queryFn: ({ signal }) => campaignAnalyticsApi.summary(campaignBase, signal),
+    queryKey: campaignKeys.summary(scopedCampaignBase),
+    queryFn: ({ signal }) => campaignAnalyticsApi.summary(scopedCampaignBase, signal),
     ...query
   });
   const readList = useQuery({
-    queryKey: campaignKeys.list({ ...campaignBase, sort: "read", order: "desc", page: 1, page_size: 20 }),
-    queryFn: ({ signal }) => campaignAnalyticsApi.list({ ...campaignBase, sort: "read", order: "desc", page: 1, page_size: 20 }, signal),
+    queryKey: campaignKeys.list({ ...scopedCampaignBase, sort: "read", order: "desc", page: 1, page_size: 20 }),
+    queryFn: ({ signal }) => campaignAnalyticsApi.list({ ...scopedCampaignBase, sort: "read", order: "desc", page: 1, page_size: 20 }, signal),
     ...query
   });
   const failedList = useQuery({
-    queryKey: campaignKeys.list({ ...campaignBase, sort: "failed", order: "desc", page: 1, page_size: 20 }),
-    queryFn: ({ signal }) => campaignAnalyticsApi.list({ ...campaignBase, sort: "failed", order: "desc", page: 1, page_size: 20 }, signal),
+    queryKey: campaignKeys.list({ ...scopedCampaignBase, sort: "failed", order: "desc", page: 1, page_size: 20 }),
+    queryFn: ({ signal }) => campaignAnalyticsApi.list({ ...scopedCampaignBase, sort: "failed", order: "desc", page: 1, page_size: 20 }, signal),
     ...query
   });
 
@@ -325,7 +369,7 @@ export default function AnalyticsPage() {
       return <OverviewView overview={overview.data} loading={overview.isLoading} error={overview.error} onRetry={() => void overview.refetch()} changes={changes} findings={findings} onOpen={setSelected} />;
     }
     if (tab.id === "customers") {
-      return <CustomersView steps={steps} engagement={engagement.data?.summary} inactive={inactivity.data?.summary} loading={funnel.isLoading} />;
+      return <CustomersView steps={steps} engagement={engagement.data?.summary} inactive={inactivity.data?.summary} purchases={depth.data?.purchases} loading={funnel.isLoading} />;
     }
     if (tab.id === "campaigns") {
       return (
@@ -339,18 +383,20 @@ export default function AnalyticsPage() {
           weakest={rankedFailed.weakest}
           excluded={readList.data ? rankedRead.excluded : legacyRanked.excluded}
           legacy={platformCampaigns.data}
+          failures={depth.data?.failure_reasons}
+          campaignReturn={depth.data?.campaign_return}
           loading={campSummary.isLoading && platformCampaigns.isLoading}
         />
       );
     }
-    if (tab.id === "service" && view === "team") return <TeamView agents={agents.data ?? []} csat={csat} loading={agents.isLoading} />;
+    if (tab.id === "service" && view === "team") return <TeamView agents={agents.data ?? []} csat={csat} teams={depth.data?.teams} loading={agents.isLoading} />;
     if (tab.id === "service") {
-      return <ConversationsView matrix={matrix} peak={heatmapPeak(matrix)} windows={windows} anomalies={anomalies} selected={heatCell} onSelect={setHeatCell} />;
+      return <ConversationsView matrix={matrix} peak={heatmapPeak(matrix)} windows={windows} anomalies={anomalies} selected={heatCell} onSelect={setHeatCell} depth={depth.data} />;
     }
     if (tab.id === "sales") return <SalesView revenue={revenue.data} follow={followUps.data} loading={revenue.isLoading} />;
     if (tab.id === "channels" && view === "growth") return <GrowthView data={ctwa.data} error={ctwa.error} onRetry={() => void ctwa.refetch()} />;
-    if (tab.id === "channels" && view === "ai") return <AiAnalyticsView metrics={ai.data} automations={automations.data?.summary} />;
-    if (tab.id === "channels") return <ChannelsView accounts={whatsapp.data?.accounts ?? []} loading={whatsapp.isLoading} />;
+    if (tab.id === "channels" && view === "ai") return <AiAnalyticsView metrics={ai.data} automations={automations.data?.summary} usage={depth.data?.ai} />;
+    if (tab.id === "channels") return <ChannelsView accounts={whatsapp.data?.accounts ?? []} delivery={depth.data?.delivery_by_number} loading={whatsapp.isLoading} />;
     if (view === "forecast") return <ForecastView forecast={forecast} points={done.map((point) => ({ date: point.date, outbound: point.outbound }))} />;
     return <AdvisorView findings={findings} insights={insights.data?.insights ?? []} onOpen={setSelected} />;
   })();
@@ -365,7 +411,7 @@ export default function AnalyticsPage() {
           </div>
           <div className="cmp-header-actions">
             {overview.dataUpdatedAt > 0 && <span className="cmp-updated">{t("analyticsUi.updated", { time: formatTime(new Date(overview.dataUpdatedAt).toISOString(), timeZone) })}</span>}
-            <button type="button" className="cmp-btn cmp-btn-ghost" onClick={() => void queryClient.invalidateQueries({ predicate: (item) => ["analytics-overview", "analytics-time-series", "analytics-heatmap", "analytics-funnel", "analytics-campaigns", "analytics-agents", "analytics-revenue", "analytics-insights", "analytics-engagement", "analytics-inactivity", "analytics-followups", "analytics-whatsapp", "analytics-ai", "analytics-automations", "ctwa-dashboard", "campaigns"].includes(String(item.queryKey[0])) })}>
+            <button type="button" className="cmp-btn cmp-btn-ghost" onClick={() => void queryClient.invalidateQueries({ predicate: (item) => ["analytics-overview", "analytics-time-series", "analytics-heatmap", "analytics-funnel", "analytics-campaigns", "analytics-agents", "analytics-revenue", "analytics-insights", "analytics-engagement", "analytics-inactivity", "analytics-followups", "analytics-whatsapp", "analytics-ai", "analytics-automations", "analytics-depth", "ctwa-dashboard", "campaigns"].includes(String(item.queryKey[0])) })}>
               <CIcon name="refresh" size={16} />
               <span className="cmp-btn-text">{t("analyticsUi.refresh")}</span>
             </button>
@@ -396,6 +442,38 @@ export default function AnalyticsPage() {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="cmp-select rp-period">
+            <select value={channelId} aria-label={t("analyticsUi.filters.channel")} onChange={(event) => setFilter("channel", event.target.value)}>
+              <option value="">{t("analyticsUi.filters.all")}</option>
+              {(depth.data?.options.channels ?? []).map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="cmp-select rp-period">
+            <select value={teamId} aria-label={t("analyticsUi.filters.team")} onChange={(event) => setFilter("team", event.target.value)}>
+              <option value="">{t("analyticsUi.filters.all")}</option>
+              {(depth.data?.options.teams ?? []).map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="cmp-select rp-period">
+            <select value={memberId} aria-label={t("analyticsUi.filters.member")} onChange={(event) => setFilter("member", event.target.value)}>
+              <option value="">{t("analyticsUi.filters.all")}</option>
+              {(depth.data?.options.members ?? []).map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="cmp-select rp-period">
+            <span>{t("analyticsUi.filters.from")}</span>
+            <input type="date" value={dateFrom} aria-label={t("analyticsUi.filters.from")} onChange={(event) => setFilter("from", event.target.value)} />
+          </label>
+          <label className="cmp-select rp-period">
+            <span>{t("analyticsUi.filters.to")}</span>
+            <input type="date" value={dateTo} aria-label={t("analyticsUi.filters.to")} onChange={(event) => setFilter("to", event.target.value)} />
           </label>
           <span className="rp-filters-end">
             <span className="rp-tz">{t("analyticsUi.timezone", { tz: timeZone })}</span>

@@ -381,6 +381,7 @@ async def _maybe_enhance_with_llm(
         f"Draft reply based on company knowledge:\n{context}\n\n"
         "Rewrite as a polished WhatsApp reply. Keep facts unchanged."
     )
+    usage: dict = {}
     try:
         enhanced = await enhance_reply(
             user_prompt=prompt,
@@ -390,11 +391,14 @@ async def _maybe_enhance_with_llm(
             api_key=account_key,
             api_base_url=settings.llm_api_base_url,
             model=settings.llm_model,
+            usage=usage,
         )
     except Exception:
         return result
     if enhanced:
         result = {**result, "suggestion": enhanced, "source": f"{result.get('source', 'local')}+llm"}
+        if usage:
+            result["llm_usage"] = usage
     return result
 
 
@@ -424,6 +428,7 @@ async def _llm_only_reply(
         f"Customer message: {query}\n\n"
         "Write a short WhatsApp reply. Do not invent prices, stock, or product facts."
     )
+    usage: dict = {}
     try:
         text = await enhance_reply(
             user_prompt=prompt,
@@ -433,12 +438,16 @@ async def _llm_only_reply(
             api_key=account_key,
             api_base_url=settings.llm_api_base_url,
             model=settings.llm_model,
+            usage=usage,
         )
     except Exception:
         return empty
     if not text:
         return empty
-    return {**empty, "suggestion": text, "confidence": 0.55}
+    result = {**empty, "suggestion": text, "confidence": 0.55}
+    if usage:
+        result["llm_usage"] = usage
+    return result
 
 
 async def suggest_smart_reply(

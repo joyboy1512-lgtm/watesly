@@ -7,6 +7,7 @@ import {
   type AgentRow,
   type AnalyticsInsight,
   type AnalyticsOverview,
+  type AnalyticsDepth,
   type CampaignAnalytics
 } from "../../lib/analyticsHelpers";
 import type { Anomaly, CampaignSample, ChangeRow, Finding, FunnelStep, PeakWindow, VolumeForecast } from "../../lib/analyticsEngine";
@@ -93,11 +94,13 @@ export function CustomersView({
   steps,
   engagement,
   inactive,
+  purchases,
   loading
 }: {
   steps: FunnelStep[];
   engagement?: { two_way_engaged: number; waiting_team_reply: number; waiting_customer_reply: number; no_interaction: number };
   inactive?: { dormant: number; never_messaged: number };
+  purchases?: AnalyticsDepth["purchases"];
   loading: boolean;
 }) {
   const { t } = useTranslation();
@@ -144,7 +147,17 @@ export function CustomersView({
           </Link>
         </Card>
       </div>
-      <Note>{c("rfm")}</Note>
+      <Note>{purchases?.available ? c("rfmReady") : c("rfm")}</Note>
+      {purchases?.available && (
+        <Card title={`${formatNumber(purchases.orders)} · ${formatNumber(purchases.value)} ${purchases.currency ?? ""}`}>
+          <StatList
+            items={purchases.segments.map((segment) => ({
+              label: t(`analyticsUi.customers.segments.${segment.code}`, { defaultValue: segment.code }),
+              value: formatNumber(segment.contacts)
+            }))}
+          />
+        </Card>
+      )}
     </div>
   );
 }
@@ -159,6 +172,8 @@ export function CampaignsView({
   weakest,
   excluded,
   legacy,
+  failures,
+  campaignReturn,
   loading
 }: {
   sent?: number;
@@ -170,6 +185,8 @@ export function CampaignsView({
   weakest: CampaignSample[];
   excluded: number;
   legacy?: CampaignAnalytics;
+  failures?: AnalyticsDepth["failure_reasons"];
+  campaignReturn?: AnalyticsDepth["campaign_return"];
   loading: boolean;
 }) {
   const { t } = useTranslation();
@@ -202,6 +219,17 @@ export function CampaignsView({
         </Card>
       </div>
       {excluded > 0 && <p className="rp-muted">{c("tooSmall", { count: excluded })}</p>}
+      {(failures ?? []).length > 0 && (
+        <Card title={c("failures")}>
+          <StatList items={(failures ?? []).map((item) => ({ label: t(`analyticsUi.campaigns.reasons.${item.code}`, { defaultValue: item.code }), value: formatNumber(item.count) }))} />
+        </Card>
+      )}
+      {campaignReturn && (
+        <Card title={c("returnTitle")}>
+          <p className="rp-muted">{c("returnBody", { won: formatNumber(campaignReturn.won_value), purchases: formatNumber(campaignReturn.purchase_value) })}</p>
+          {campaignReturn.roi != null ? <p>{formatPercent(campaignReturn.roi)}</p> : <Note>{c("noCost")}</Note>}
+        </Card>
+      )}
       <Card title={c("next")}>
         <p className="rp-muted">{c("nextBody")}</p>
       </Card>
@@ -263,7 +291,8 @@ export function ConversationsView({
   windows,
   anomalies,
   selected,
-  onSelect
+  onSelect,
+  depth
 }: {
   matrix: number[][];
   peak: number;
@@ -271,6 +300,7 @@ export function ConversationsView({
   anomalies: Anomaly[];
   selected: { dow: number; hour: number; count: number } | null;
   onSelect: (cell: { dow: number; hour: number; count: number }) => void;
+  depth?: AnalyticsDepth;
 }) {
   const { t } = useTranslation();
   const c = (key: string, opts?: Record<string, unknown>) => t(`analyticsUi.conversations.${key}`, opts);
@@ -321,6 +351,44 @@ export function ConversationsView({
         </Note>
       ))}
       <Note>{c("missing")}</Note>
+      {depth && (
+        <>
+          <KpiGrid columns={4}>
+            <Kpi icon="reply" tone="teal" label={c("reply")} value={depth.reply_rate} display={(value) => formatPercent(value)} />
+            <Kpi icon="link" tone="blue" label={c("clicks")} value={depth.link_clicks} />
+            <Kpi icon="refresh" tone="amber" label={c("reopens")} value={depth.reopens} />
+            <Kpi icon="users" tone="purple" label={c("transfers")} value={depth.transfers} />
+          </KpiGrid>
+          {depth.reply_rate == null ? <p className="rp-muted">{c("replyEmpty")}</p> : <p className="rp-muted">{c("replyBody", { rate: formatPercent(depth.reply_rate), replied: formatNumber(depth.replied_conversations), outbound: formatNumber(depth.outbound_conversations) })}</p>}
+          {!depth.link_clicks_scoped && <Note>{c("clicksUnscoped")}</Note>}
+          <div className="rp-grid rp-grid-2">
+            <Card title={c("topics")}>
+              <StatList items={depth.topics.map((item) => ({ label: t(`analyticsUi.conversations.intents.${item.code}`, { defaultValue: item.code }), value: formatNumber(item.count) }))} />
+            </Card>
+            <Card title={c("repeated")}>
+              {(depth.repeated_questions ?? []).length === 0 ? <p className="rp-muted">{t("reportsUi.state.emptyNow")}</p> : <StatList items={depth.repeated_questions.map((item) => ({ label: item.text, value: formatNumber(item.count) }))} />}
+            </Card>
+          </div>
+          <StatList items={[{ label: c("complaints"), value: formatNumber(depth.complaints) }, { label: c("questions"), value: formatNumber(depth.questions) }]} />
+          <Card title={c("wait")}>
+            {depth.wait_by_hour.every((item) => item.samples === 0) ? (
+              <p className="rp-muted">{c("waitEmpty")}</p>
+            ) : (
+              <StatList items={depth.wait_by_hour.filter((item) => item.samples > 0).map((item) => ({ label: `${String(item.hour).padStart(2, "0")}:00 UTC`, value: formatMinutes(item.average_minutes) }))} />
+            )}
+          </Card>
+          <Card title={c("tone")}>
+            {depth.tone.enabled ? (
+              <>
+                <Note>{c("toneOn")}</Note>
+                <StatList items={(["positive", "frustrated", "urgent", "neutral"] as const).map((key) => ({ label: t(`analyticsUi.conversations.emotions.${key}`), value: formatNumber(depth.tone[key]) }))} />
+              </>
+            ) : (
+              <Note>{c("toneOff")}</Note>
+            )}
+          </Card>
+        </>
+      )}
       <Link to="/inbox?filter=waiting&needs_reply=1" className="cmp-btn cmp-btn-ghost">
         <CIcon name="open" size={15} />
         {c("unanswered")}
@@ -329,7 +397,7 @@ export function ConversationsView({
   );
 }
 
-export function TeamView({ agents, csat, loading }: { agents: AgentRow[]; csat: { score: string; count: number }[]; loading: boolean }) {
+export function TeamView({ agents, csat, teams, loading }: { agents: AgentRow[]; csat: { score: string; count: number }[]; teams?: AnalyticsDepth["teams"]; loading: boolean }) {
   const { t } = useTranslation();
   const m = (key: string) => t(`analyticsUi.team.${key}`);
   const quiet = !loading && agents.length > 0 && agents.every((agent) => agent.open_conversations + agent.closed_conversations === 0);
@@ -371,6 +439,34 @@ export function TeamView({ agents, csat, loading }: { agents: AgentRow[]; csat: 
           </table>
         </div>
       </Card>
+      {(teams ?? []).length > 0 && (
+        <Card title={m("teams")} flush>
+          <div className="cmp-table-scroll">
+            <table className="cmp-table">
+              <thead>
+                <tr>
+                  <th>{m("teams")}</th>
+                  <th className="is-num">{m("members")}</th>
+                  <th className="is-num">{m("open")}</th>
+                  <th className="is-num">{m("closed")}</th>
+                  <th className="is-num">{m("deals")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {teams?.map((team) => (
+                  <tr key={team.id ?? "unassigned"}>
+                    <td>{team.name === "unassigned" ? m("unassigned") : team.name}</td>
+                    <td className="is-num">{formatNumber(team.members)}</td>
+                    <td className="is-num">{formatNumber(team.open_conversations)}</td>
+                    <td className="is-num">{formatNumber(team.closed_conversations)}</td>
+                    <td className="is-num">{formatNumber(team.deals_won)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
       <p className="rp-muted">{t("analytics.csatHint")}</p>
     </div>
   );
@@ -443,7 +539,7 @@ function funnelSteps(steps: { stage: string; count: number }[]): FunnelStep[] {
   }));
 }
 
-export function ChannelsView({ accounts, loading }: { accounts: WhatsappAccount[]; loading: boolean }) {
+export function ChannelsView({ accounts, delivery, loading }: { accounts: WhatsappAccount[]; delivery?: AnalyticsDepth["delivery_by_number"]; loading: boolean }) {
   const { t } = useTranslation();
   const c = (key: string) => t(`analyticsUi.channels.${key}`);
   return (
@@ -478,6 +574,32 @@ export function ChannelsView({ accounts, loading }: { accounts: WhatsappAccount[
             </table>
           </div>
         )}
+      </Card>
+      <Card title={c("delivery")} flush>
+        <div className="cmp-table-scroll">
+          <table className="cmp-table">
+            <thead>
+              <tr>
+                <th>{c("number")}</th>
+                <th className="is-num">{c("sent")}</th>
+                <th className="is-num">{c("delivered")}</th>
+                <th className="is-num">{c("failed")}</th>
+                <th className="is-num">{c("delivery")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(delivery ?? []).map((row) => (
+                <tr key={row.phone}>
+                  <td dir="ltr">{row.phone}</td>
+                  <td className="is-num">{formatNumber(row.sent)}</td>
+                  <td className="is-num">{formatNumber(row.delivered)}</td>
+                  <td className="is-num">{formatNumber(row.failed)}</td>
+                  <td className="is-num">{formatPercent(row.delivery_rate)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Card>
     </div>
   );
@@ -526,10 +648,12 @@ export function GrowthView({ data, error, onRetry }: { data?: CtwaDashboard; err
 
 export function AiAnalyticsView({
   metrics,
-  automations
+  automations,
+  usage
 }: {
   metrics?: { total: number; auto_reply_count: number; suggest_count: number; fail_count: number };
   automations?: { total_runs: number; success_rate: number | null };
+  usage?: AnalyticsDepth["ai"];
 }) {
   const { t } = useTranslation();
   const a = (key: string) => t(`analyticsUi.ai.${key}`);
@@ -542,6 +666,18 @@ export function AiAnalyticsView({
         <Kpi icon="user" tone="blue" label={a("suggest")} value={metrics?.suggest_count} />
         <Kpi icon="alert" tone="red" label={a("fail")} value={metrics?.fail_count} />
       </KpiGrid>
+      {usage && (
+        <Card title={a("tokens")}>
+          <StatList
+            items={[
+              { label: a("decisions"), value: formatNumber(usage.decisions) },
+              { label: a("tokens"), value: usage.prompt_tokens == null ? "—" : `${formatNumber(usage.prompt_tokens)} / ${formatNumber(usage.completion_tokens)}` },
+              { label: a("cost"), value: usage.cost == null ? "—" : formatNumber(usage.cost) }
+            ]}
+          />
+          {!usage.cost_recorded && <p className="rp-muted">{a("noCost")}</p>}
+        </Card>
+      )}
       <Card title={a("automations")}>
         <StatList
           items={[
@@ -584,8 +720,8 @@ export function AdvisorView({ findings, insights, onOpen }: { findings: Finding[
         <ul className="an-server">
           {insights.map((item) => (
             <li key={item.code} className={`is-${item.level}`}>
-              <strong>{item.title}</strong>
-              <p>{item.message}</p>
+              <strong>{item.title_key ? t(item.title_key, item.params) : item.title}</strong>
+              <p>{item.message_key ? t(item.message_key, item.params) : item.message}</p>
               {item.action_path && (
                 <Link to={item.action_path} className="cmp-link-button">
                   {t("analyticsUi.open")}

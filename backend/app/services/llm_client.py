@@ -63,6 +63,7 @@ async def chat_completion(
     model: str | None = None,
     temperature: float = 0.4,
     max_tokens: int = 600,
+    usage: dict | None = None,
 ) -> str | None:
     config = resolve_llm_config(api_key=api_key, api_base_url=api_base_url, model=model)
     if config is None:
@@ -105,6 +106,17 @@ async def chat_completion(
     if not choices:
         return None
     content = choices[0].get("message", {}).get("content")
+    if usage is not None:
+        raw_usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        usage.clear()
+        usage.update({
+            "prompt_tokens": raw_usage.get("prompt_tokens"),
+            "completion_tokens": raw_usage.get("completion_tokens"),
+            "total_tokens": raw_usage.get("total_tokens"),
+            "model": data.get("model") or resolved_model,
+        })
+        if raw_usage.get("cost") is not None:
+            usage["cost"] = raw_usage.get("cost")
     return str(content).strip() if content else None
 
 
@@ -117,6 +129,7 @@ async def enhance_reply(
     api_key: str | None = None,
     api_base_url: str | None = None,
     model: str | None = None,
+    usage: dict | None = None,
 ) -> str | None:
     default_system = (
         f"You are a WhatsApp customer support agent. Reply in {language}. "
@@ -130,6 +143,7 @@ async def enhance_reply(
         model=model,
         temperature=0.4,
         max_tokens=600,
+        usage=usage,
     )
 
 
