@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Desktop canvas
+
+| Item | Value |
+|------|-------|
+| Commit | `020ee89` (PR #251) |
+| Alembic | `0081_contact_avatar_url` (no migration) |
+| Frontend | `0.33.81` |
+| Live assets | `index-OdsXo2s3.js`, `index-C7MAqwxB.css` |
+| Rollback | redeploy `52d052a` (0.33.80) |
+
 ### Production snapshot (2026-12-09) — Analytics fixes
 
 | Item | Value |
