@@ -1,19 +1,20 @@
 import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { AUTOMATION_TEMPLATES } from "../lib/automationTemplates";
-import {
-  getTemplateHeaderInfo,
-  HEADER_FORMAT_LABELS,
-  HEADER_MEDIA_ACCEPT,
-  MEDIA_ACCEPT,
-  mediaEndpointFromContentType,
-  type TemplateComponent
-} from "../lib/templateMedia";
+import { ruleFacts } from "../lib/automationFlow";
+import { mediaEndpointFromContentType, type TemplateComponent } from "../lib/templateMedia";
 import { uploadFile } from "../lib/uploads";
 import { toastStore } from "../stores/toast";
 import type { Automation, AutomationEdge, AutomationNode } from "../types/automation";
+import { CIcon } from "../components/campaigns/CampaignIcons";
+import { formatDateTime } from "../components/campaigns/campaignUi";
+import { Badge, Card, DataTable, ErrorState, Kpi, KpiGrid, Note, type Column } from "../components/reports/ReportsKit";
+import { EmptyRules, FlowCanvas, NodeInspector, RunLog, StatCards, statusTone } from "../components/automations/AutomationViews";
+import "../components/campaigns/campaigns.css";
+import "../components/reports/reports.css";
+import "../components/automations/automation.css";
 
 type Organization = { id: string; name: string };
 type Tag = { id: string; name: string };
@@ -29,47 +30,6 @@ type AutomationRun = {
   finished_at: string | null;
   created_at: string;
 };
-
-const TRIGGER_OPTIONS = [
-  { value: "message_received", label: "عند وصول رسالة" },
-  { value: "conversation_created", label: "عند محادثة جديدة" },
-  { value: "conversation_assigned", label: "عند تحويل محادثة" },
-  { value: "conversation_closed", label: "عند إغلاق محادثة" },
-  { value: "tag_added", label: "عند إضافة وسم" },
-  { value: "button_clicked", label: "عند ضغط زر تفاعلي" },
-  { value: "lifecycle_changed", label: "عند تغيير مرحلة Lifecycle" },
-  { value: "manual", label: "تشغيل يدوي (تجربة)" }
-] as const;
-
-const LIFECYCLE_TRIGGER_OPTIONS = [
-  { value: "", label: "أي مرحلة" },
-  { value: "lead", label: "lead" },
-  { value: "qualified", label: "qualified" },
-  { value: "proposal", label: "proposal" },
-  { value: "won", label: "won" },
-  { value: "customer", label: "customer" },
-  { value: "lost", label: "lost" },
-  { value: "churned", label: "churned" }
-] as const;
-
-const TRIGGER_LABELS = Object.fromEntries(TRIGGER_OPTIONS.map((item) => [item.value, item.label]));
-
-const STATUS_LABELS: Record<string, string> = {
-  draft: "مسودة",
-  active: "نشطة",
-  paused: "موقوفة",
-  archived: "مؤرشفة"
-};
-
-const RUN_STATUS_LABELS: Record<string, string> = {
-  queued: "بالطابور",
-  running: "قيد التشغيل",
-  waiting: "انتظار مجدول",
-  succeeded: "نجح",
-  failed: "فشل",
-  stopped: "متوقف"
-};
-
 type AutomationStats = {
   total_runs: number;
   by_status: Record<string, number>;
@@ -77,46 +37,34 @@ type AutomationStats = {
   avg_duration_seconds: number | null;
   last_run_at: string | null;
 };
+type SimulateResult = {
+  steps?: Array<{ node_id: string; node_type: string; label: string; output: Record<string, unknown> }>;
+  proposed_reply?: string | null;
+  would_create_deal?: boolean;
+  would_assign_team?: boolean;
+  conflict_note?: string | null;
+  validation_ok?: boolean;
+  validation_error?: string | null;
+};
 
-const NODE_GROUPS: { label: string; nodes: ReadonlyArray<readonly [string, string, string]> }[] = [
-  {
-    label: "شروط",
-    nodes: [
-      ["condition", "شرط", "IF"],
-      ["business_hours", "ساعات العمل", "BH"]
-    ]
-  },
-  {
-    label: "رسائل",
-    nodes: [
-      ["send_text", "إرسال رسالة", "TXT"],
-      ["send_quick_reply", "رد سريع", "QR"],
-      ["send_media", "إرسال وسائط", "MED"],
-      ["send_template", "إرسال قالب", "TPL"],
-      ["send_catalog", "رد من الكتالوج", "CAT"],
-      ["ai_reply", "رد ذكي", "AI"]
-    ]
-  },
-  {
-    label: "إجراءات العملاء والفريق",
-    nodes: [
-      ["create_deal", "إنشاء صفقة CRM", "CRM"],
-      ["add_tag", "إضافة وسم", "TAG"],
-      ["assign_team", "تحويل لفريق", "TEAM"],
-      ["set_status", "تغيير الحالة", "STS"],
-      ["set_lifecycle", "مرحلة العميل", "LIFE"],
-      ["collect_input", "سؤال / نموذج", "FORM"],
-      ["delay", "انتظار", "WAIT"],
-      ["stop", "إيقاف", "STOP"]
-    ]
-  },
-  {
-    label: "تكاملات",
-    nodes: [
-      ["webhook", "Webhook", "HTTP"],
-      ["http_request", "طلب HTTP", "API"]
-    ]
-  }
+const TRIGGER_OPTIONS = [
+  "message_received",
+  "conversation_created",
+  "conversation_assigned",
+  "conversation_closed",
+  "tag_added",
+  "button_clicked",
+  "lifecycle_changed",
+  "manual"
+] as const;
+
+const LIFECYCLE_STAGES = ["", "lead", "qualified", "proposal", "won", "customer", "lost", "churned"] as const;
+
+const NODE_GROUPS: { group: string; types: string[] }[] = [
+  { group: "conditions", types: ["condition", "business_hours"] },
+  { group: "messages", types: ["send_text", "send_quick_reply", "send_media", "send_template", "send_catalog", "ai_reply"] },
+  { group: "people", types: ["create_deal", "add_tag", "assign_team", "set_status", "set_lifecycle", "collect_input", "delay", "stop"] },
+  { group: "integrations", types: ["webhook", "http_request"] }
 ];
 
 function makeId(prefix: string) {
@@ -165,8 +113,10 @@ function defaultNodeData(type: string, label: string): Record<string, unknown> {
 }
 
 export default function AutomationsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
+  const [screen, setScreen] = useState<"list" | "editor">("list");
+  const [statusFilter, setStatusFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [organizationId, setOrganizationId] = useState("");
   const [name, setName] = useState("");
@@ -180,15 +130,7 @@ export default function AutomationsPage() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [testMessage, setTestMessage] = useState("عميل يسأل عن سعر صابون الورد");
   const [uploadingMedia, setUploadingMedia] = useState(false);
-  const [simulateResult, setSimulateResult] = useState<{
-    steps?: Array<{ node_id: string; node_type: string; label: string; output: Record<string, unknown> }>;
-    proposed_reply?: string | null;
-    would_create_deal?: boolean;
-    would_assign_team?: boolean;
-    conflict_note?: string | null;
-    validation_ok?: boolean;
-    validation_error?: string | null;
-  } | null>(null);
+  const [simulateResult, setSimulateResult] = useState<SimulateResult | null>(null);
   const [simulating, setSimulating] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
@@ -234,23 +176,54 @@ export default function AutomationsPage() {
     queryFn: async () => (await api.get<AutomationStats>(`/automations/${selectedId}/stats`)).data,
     enabled: Boolean(selectedId)
   });
+  const listStats = useQueries({
+    queries: (automations.data ?? []).map((item) => ({
+      queryKey: ["automation-stats", item.id],
+      queryFn: async () => (await api.get<AutomationStats>(`/automations/${item.id}/stats`)).data,
+      staleTime: 20_000
+    }))
+  });
 
   const selectedAutomation = useMemo(
     () => (automations.data ?? []).find((item) => item.id === selectedId) ?? null,
     [automations.data, selectedId]
   );
-
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? null;
-  const approvedTemplates = (templates.data ?? []).filter((item) => item.status === "approved");
-  const selectedAutomationTemplate = useMemo(() => {
-    if (selectedNode?.type !== "send_template") return null;
-    const templateId = String(selectedNode.data.template_id ?? "");
-    return approvedTemplates.find((item) => item.id === templateId) ?? null;
-  }, [approvedTemplates, selectedNode]);
-  const selectedTemplateHeader = useMemo(
-    () => getTemplateHeaderInfo(selectedAutomationTemplate?.components),
-    [selectedAutomationTemplate]
-  );
+  const lastRunAt = useMemo(() => {
+    const map = new Map<string, string | null | undefined>();
+    (automations.data ?? []).forEach((item, index) => {
+      const query = listStats[index];
+      map.set(item.id, query?.isLoading ? undefined : query?.data?.last_run_at ?? null);
+    });
+    return map;
+  }, [automations.data, listStats]);
+
+  const rows = (automations.data ?? []).filter((item) => !statusFilter || item.status === statusFilter);
+  const counts = {
+    total: automations.data?.length ?? 0,
+    active: (automations.data ?? []).filter((item) => item.status === "active").length,
+    paused: (automations.data ?? []).filter((item) => item.status === "paused").length,
+    draft: (automations.data ?? []).filter((item) => item.status === "draft").length
+  };
+
+  function triggerLabel(type: string) {
+    return t(`automationUi.triggers.${type}`, { defaultValue: type });
+  }
+
+  function describe(item: Automation) {
+    const facts = ruleFacts(item);
+    const parts = [triggerLabel(facts.trigger)];
+    if (facts.keywords.length) parts.push(t("automationUi.summary.keywords", { words: facts.keywords.join(i18n.language.startsWith("ar") ? "، " : ", ") }));
+    if (facts.tagId) parts.push(t("automationUi.summary.tag"));
+    if (facts.buttonId) parts.push(t("automationUi.summary.button", { id: facts.buttonId }));
+    if (facts.stage) parts.push(t("automationUi.summary.stage", { stage: facts.stage }));
+    if (facts.labels.length) {
+      const steps = facts.labels.join(i18n.language.startsWith("ar") ? "، " : ", ");
+      const more = facts.more ? ` ${t("automationUi.summary.more", { count: facts.more })}` : "";
+      parts.push(t("automationUi.summary.then", { steps: `${steps}${more}` }));
+    }
+    return parts.join(" · ");
+  }
 
   async function handleNodeMediaUpload(event: ChangeEvent<HTMLInputElement>, forTemplateHeader = false) {
     const file = event.target.files?.[0];
@@ -262,15 +235,11 @@ export default function AutomationsPage() {
         updateSelectedNode({ media_url: uploaded.public_url, filename: uploaded.filename });
       } else {
         const mediaType = mediaEndpointFromContentType(uploaded.content_type) ?? "image";
-        updateSelectedNode({
-          media_url: uploaded.public_url,
-          media_type: mediaType,
-          filename: uploaded.filename
-        });
+        updateSelectedNode({ media_url: uploaded.public_url, media_type: mediaType, filename: uploaded.filename });
       }
-      toastStore.getState().show("تم رفع الملف.", "success");
+      toastStore.getState().show(t("automationUi.toast.uploaded"), "success");
     } catch {
-      toastStore.getState().show("تعذر رفع الملف.", "error");
+      toastStore.getState().show(t("automationUi.toast.uploadFailed"), "error");
       event.target.value = "";
     } finally {
       setUploadingMedia(false);
@@ -282,73 +251,54 @@ export default function AutomationsPage() {
     if (triggerKeywords.trim()) {
       config.keywords = triggerKeywords.split(",").map((item) => item.trim()).filter(Boolean);
     }
-    if (triggerType === "tag_added" && triggerTagId) {
-      config.tag_id = triggerTagId;
-    }
-    if (triggerType === "button_clicked" && triggerButtonId.trim()) {
-      config.button_id = triggerButtonId.trim();
-    }
-    if (triggerType === "lifecycle_changed" && triggerLifecycleStage.trim()) {
-      config.lifecycle_stage = triggerLifecycleStage.trim();
-    }
+    if (triggerType === "tag_added" && triggerTagId) config.tag_id = triggerTagId;
+    if (triggerType === "button_clicked" && triggerButtonId.trim()) config.button_id = triggerButtonId.trim();
+    if (triggerType === "lifecycle_changed" && triggerLifecycleStage.trim()) config.lifecycle_stage = triggerLifecycleStage.trim();
     return config;
   }
 
   function syncTriggerNode(type: string) {
-    setNodes((current) =>
-      current.map((node) =>
-        node.type === "trigger"
-          ? { ...node, data: { ...node.data, label: TRIGGER_LABELS[type] ?? type } }
-          : node
-      )
-    );
+    setNodes((current) => current.map((node) => (node.type === "trigger" ? { ...node, data: { ...node.data, label: triggerLabel(type) } } : node)));
   }
 
   function loadAutomation(item: Automation) {
+    setScreen("editor");
     setSelectedId(item.id);
     setOrganizationId(item.organization_id);
     setName(item.name);
     setTriggerType(item.trigger_type);
-    const keywords = Array.isArray(item.trigger_config?.keywords)
-      ? (item.trigger_config.keywords as string[]).join(", ")
-      : "";
+    const keywords = Array.isArray(item.trigger_config?.keywords) ? (item.trigger_config.keywords as string[]).join(", ") : "";
     setTriggerKeywords(keywords);
     setTriggerTagId(String(item.trigger_config?.tag_id ?? ""));
     setTriggerButtonId(String(item.trigger_config?.button_id ?? ""));
-    setTriggerLifecycleStage(
-      String(item.trigger_config?.lifecycle_stage ?? item.trigger_config?.stage ?? "")
-    );
+    setTriggerLifecycleStage(String(item.trigger_config?.lifecycle_stage ?? item.trigger_config?.stage ?? ""));
     setNodes(item.graph.nodes ?? []);
     setEdges(item.graph.edges ?? []);
-    setSelectedNodeId(null);
+    setSelectedNodeId(item.graph.nodes?.[0]?.id ?? null);
+    setSimulateResult(null);
+    setPublishError(null);
   }
 
   function newAutomation(templateId?: string) {
     const template = AUTOMATION_TEMPLATES.find((item) => item.id === templateId);
+    setScreen("editor");
     setSelectedId(null);
-    setName(template?.name ?? "أتمتة جديدة");
+    setName(template ? t(`automationUi.templateNames.${template.id}`, { defaultValue: template.name }) : t("automationUi.newName"));
     setTriggerType(template?.trigger_type ?? "message_received");
-    const keywords = Array.isArray(template?.trigger_config?.keywords)
-      ? (template.trigger_config.keywords as string[]).join(", ")
-      : "";
+    const keywords = Array.isArray(template?.trigger_config?.keywords) ? (template.trigger_config.keywords as string[]).join(", ") : "";
     setTriggerKeywords(keywords);
     setTriggerTagId(String(template?.trigger_config?.tag_id ?? ""));
     setTriggerButtonId(String(template?.trigger_config?.button_id ?? ""));
-    setTriggerLifecycleStage(
-      String(template?.trigger_config?.lifecycle_stage ?? template?.trigger_config?.stage ?? "")
-    );
+    setTriggerLifecycleStage(String(template?.trigger_config?.lifecycle_stage ?? template?.trigger_config?.stage ?? ""));
     setNodes(
       template?.graph.nodes ?? [
-        {
-          id: "trigger-1",
-          type: "trigger",
-          position: { x: 80, y: 140 },
-          data: { label: TRIGGER_LABELS.message_received }
-        }
+        { id: "trigger-1", type: "trigger", position: { x: 80, y: 140 }, data: { label: triggerLabel("message_received") } }
       ]
     );
     setEdges(template?.graph.edges ?? []);
     setSelectedNodeId(template?.graph.nodes?.[0]?.id ?? "trigger-1");
+    setSimulateResult(null);
+    setPublishError(null);
   }
 
   function addNode(type: string, label: string, conditionBranch?: "true" | "false") {
@@ -365,10 +315,7 @@ export default function AutomationsPage() {
     };
     setNodes((current) => [...current, node]);
     if (sourceNode) {
-      const edgeLabel =
-        sourceNode.type === "condition" || sourceNode.type === "business_hours"
-          ? (conditionBranch ?? "true")
-          : "next";
+      const edgeLabel = sourceNode.type === "condition" || sourceNode.type === "business_hours" ? (conditionBranch ?? "true") : "next";
       setEdges((current) => [
         ...current.filter(
           (edge) =>
@@ -383,10 +330,7 @@ export default function AutomationsPage() {
           source: sourceNode.id,
           target: id,
           label: edgeLabel,
-          source_handle:
-            sourceNode.type === "condition" || sourceNode.type === "business_hours"
-              ? edgeLabel
-              : undefined
+          source_handle: sourceNode.type === "condition" || sourceNode.type === "business_hours" ? edgeLabel : undefined
         }
       ]);
     }
@@ -395,47 +339,38 @@ export default function AutomationsPage() {
 
   function updateSelectedNode(data: Record<string, unknown>) {
     if (!selectedNodeId) return;
-    setNodes((current) =>
-      current.map((node) =>
-        node.id === selectedNodeId ? { ...node, data: { ...node.data, ...data } } : node
-      )
-    );
+    setNodes((current) => current.map((node) => (node.id === selectedNodeId ? { ...node, data: { ...node.data, ...data } } : node)));
   }
 
   async function save(event?: FormEvent): Promise<string | null> {
     event?.preventDefault();
     if (!organizationId || !name.trim()) {
-      toastStore.getState().show("اختر الفرع واسم الأتمتة.", "error");
+      toastStore.getState().show(t("automationUi.toast.needName"), "error");
       return null;
     }
     const graph = { nodes, edges };
     const trigger_config = buildTriggerConfig();
     try {
       if (selectedId) {
-        await api.patch(`/automations/${selectedId}`, {
-          name,
-          trigger_type: triggerType,
-          trigger_config,
-          graph
-        });
+        await api.patch(`/automations/${selectedId}`, { name, trigger_type: triggerType, trigger_config, graph });
         await client.invalidateQueries({ queryKey: ["automations"] });
-        toastStore.getState().show("تم حفظ الأتمتة.", "success");
+        toastStore.getState().show(t("automationUi.toast.saved"), "success");
         return selectedId;
       }
       const response = await api.post<Automation>("/automations", {
-          organization_id: organizationId,
-          name,
-          description: null,
-          trigger_type: triggerType,
-          trigger_config,
-          graph
-        });
+        organization_id: organizationId,
+        name,
+        description: null,
+        trigger_type: triggerType,
+        trigger_config,
+        graph
+      });
       setSelectedId(response.data.id);
       await client.invalidateQueries({ queryKey: ["automations"] });
-      toastStore.getState().show("تم حفظ الأتمتة.", "success");
+      toastStore.getState().show(t("automationUi.toast.saved"), "success");
       return response.data.id;
     } catch {
-      toastStore.getState().show("تعذر حفظ الأتمتة.", "error");
+      toastStore.getState().show(t("automationUi.toast.saveFailed"), "error");
       return null;
     }
   }
@@ -444,24 +379,22 @@ export default function AutomationsPage() {
     setPublishError(null);
     try {
       if (!organizationId) {
-        setPublishError("اختر الفرع قبل النشر.");
+        setPublishError(t("automationUi.toast.needBranch"));
         return;
       }
       if (!accounts.data?.length) {
-        setPublishError("لا توجد قناة واتساب مربوطة — اربط قناة قبل النشر.");
+        setPublishError(t("automationUi.toast.needChannel"));
         return;
       }
       const automationId = selectedId ?? (await save());
       if (!automationId) return;
       await api.post(`/automations/${automationId}/publish`);
       await client.invalidateQueries({ queryKey: ["automations"] });
-      toastStore.getState().show("تم نشر الأتمتة — تُحفظ نسخة منشورة منفصلة عن مسودة التعديل.", "success");
+      toastStore.getState().show(t("automationUi.toast.published"), "success");
     } catch (error: unknown) {
-      const detail =
-        (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        "تحقق من ربط العُقد ووجود محفّز واحد ومسارات كاملة.";
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t("automationUi.toast.publishHint");
       setPublishError(String(detail));
-      toastStore.getState().show("تعذر النشر.", "error");
+      toastStore.getState().show(t("automationUi.toast.publishFailed"), "error");
     }
   }
 
@@ -469,19 +402,19 @@ export default function AutomationsPage() {
     if (!selectedId) return;
     await api.post(`/automations/${selectedId}/pause`);
     await client.invalidateQueries({ queryKey: ["automations"] });
-    toastStore.getState().show("تم إيقاف الأتمتة مؤقتاً.", "success");
+    toastStore.getState().show(t("automationUi.toast.paused"), "success");
   }
 
   async function simulateDraft() {
     if (!selectedId || !organizationId) {
-      setPublishError("احفظ الأتمتة واختر الفرع قبل التجربة.");
+      setPublishError(t("automationUi.toast.needSave"));
       return;
     }
     const account = accounts.data?.[0];
     setSimulating(true);
     setPublishError(null);
     try {
-      const response = await api.post(`/automations/${selectedId}/simulate`, {
+      const response = await api.post<SimulateResult>(`/automations/${selectedId}/simulate`, {
         trigger_payload: {
           organization_id: organizationId,
           channel_id: organizationId,
@@ -494,14 +427,12 @@ export default function AutomationsPage() {
       });
       setSimulateResult(response.data);
       if (!response.data.validation_ok && response.data.validation_error) {
-        setPublishError(`المسار غير مكتمل للتجربة/النشر: ${response.data.validation_error}`);
+        setPublishError(t("automationUi.toast.incomplete", { detail: response.data.validation_error }));
       }
     } catch (error: unknown) {
-      const detail =
-        (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        "تعذر تشغيل المحاكاة.";
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t("automationUi.toast.simulateFailed");
       setPublishError(String(detail));
-      toastStore.getState().show("تعذر تشغيل التجربة.", "error");
+      toastStore.getState().show(t("automationUi.toast.simulateFailed"), "error");
     } finally {
       setSimulating(false);
     }
@@ -524,577 +455,301 @@ export default function AutomationsPage() {
       });
       await client.invalidateQueries({ queryKey: ["automation-runs", selectedId] });
       await client.invalidateQueries({ queryKey: ["automation-stats", selectedId] });
-      toastStore.getState().show("بدأت تجربة الأتمتة — راجع سجل التشغيل.", "success");
+      toastStore.getState().show(t("automationUi.toast.testStarted"), "success");
     } catch {
-      toastStore.getState().show("تعذر تشغيل التجربة.", "error");
+      toastStore.getState().show(t("automationUi.toast.testFailed"), "error");
     }
   }
 
+  const columns: Column<Automation>[] = [
+    {
+      id: "name",
+      label: t("automationUi.name"),
+      primary: true,
+      sort: (row) => row.name,
+      render: (row) => (
+        <span>
+          <strong>{row.name}</strong>
+          <small className="rp-muted" style={{ display: "block" }}>{describe(row)}</small>
+        </span>
+      )
+    },
+    {
+      id: "status",
+      label: t("automationUi.runs.status"),
+      sort: (row) => row.status,
+      render: (row) => <Badge tone={statusTone(row.status)}>{t(`automationUi.status.${row.status}`, { defaultValue: row.status })}</Badge>
+    },
+    {
+      id: "last",
+      label: t("automationUi.lastRun"),
+      sort: (row) => lastRunAt.get(row.id) ?? "",
+      render: (row) => {
+        const value = lastRunAt.get(row.id);
+        if (value === undefined) return t("automationUi.loading");
+        return value ? formatDateTime(value) : t("automationUi.noRun");
+      }
+    },
+    {
+      id: "version",
+      label: t("automationUi.versionLabel"),
+      num: true,
+      sort: (row) => row.version,
+      render: (row) => t("automationUi.version", { version: row.version })
+    }
+  ];
+
+  const channelName = accounts.data?.[0]?.verified_name || accounts.data?.[0]?.display_phone_number || t("automationUi.channelMissing");
+
   return (
-    <main className="automation-page">
-      <aside className="automation-list-panel">
-        <div className="automation-list-header">
-          <div>
-            <span className="eyebrow">{t("eyebrow.automation")}</span>
-            <h2>{t("pages.automations")}</h2>
+    <main className="page automations-page">
+      <div className="cmp-dashboard rp au" dir={i18n.dir()}>
+        <header className="cmp-header">
+          <div className="cmp-header-text">
+            <h1>{t("pages.automations")}</h1>
+            <p>{t("automationUi.subtitle")}</p>
           </div>
-          <button type="button" className="secondary-action compact" onClick={() => newAutomation()}>أتمتة جديدة</button>
-        </div>
-
-        <div className="automation-templates-block">
-          <h3>قوالب جاهزة</h3>
-          <p className="hint-text automation-no-code-hint">
-            اختر قالباً → عدّل النص → أضف «سؤال / نموذج» أو «رد ذكي» → جرّب المسودة ثم انشر.
-          </p>
-          {AUTOMATION_TEMPLATES.map((item) => (
-            <button key={item.id} type="button" className="automation-template-btn" onClick={() => newAutomation(item.id)}>
-              <strong>{item.name}</strong>
-              <small>{item.description}</small>
+          <div className="cmp-header-actions">
+            <button type="button" className="cmp-btn cmp-btn-ghost" onClick={() => void client.invalidateQueries({ queryKey: ["automations"] })}>
+              <CIcon name="refresh" size={16} />
+              <span className="cmp-btn-text">{t("automationUi.refresh")}</span>
             </button>
-          ))}
-        </div>
-
-        <div className="automation-list-scroll">
-          {(automations.data ?? []).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`automation-list-item ${selectedId === item.id ? "active" : ""}`}
-              onClick={() => loadAutomation(item)}
-            >
-              <strong>{item.name}</strong>
-              <span>{TRIGGER_LABELS[item.trigger_type] ?? item.trigger_type}</span>
-              <small>{STATUS_LABELS[item.status] ?? item.status} · v{item.version}</small>
-            </button>
-          ))}
-        </div>
-      </aside>
-
-      <section className="automation-builder">
-        <header className="automation-toolbar">
-          <div className="automation-name-block">
-            <input value={name} onChange={(event) => setName(event.target.value)} placeholder="اسم الأتمتة" />
-            <select value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}>
-              <option value="">اختر الفرع</option>
-              {(organizations.data ?? []).map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-            <div className="automation-meta-pills">
-              <span className="admin-chip">واتساب: {accounts.data?.[0]?.verified_name || accounts.data?.[0]?.display_phone_number || "غير مربوطة"}</span>
-              <span className="admin-chip">
-                الحالة: {STATUS_LABELS[selectedAutomation?.status ?? "draft"] ?? "مسودة"}
-              </span>
-              <span className="admin-chip">
-                آخر تعديل: {selectedAutomation?.updated_at ? new Date(selectedAutomation.updated_at).toLocaleString("ar") : "—"}
-              </span>
-            </div>
-            <select
-              value={triggerType}
-              onChange={(event) => {
-                setTriggerType(event.target.value);
-                syncTriggerNode(event.target.value);
-              }}
-            >
-              {TRIGGER_OPTIONS.map((item) => (
-                <option key={item.value} value={item.value}>{item.label}</option>
-              ))}
-            </select>
+            {screen === "editor" ? (
+              <button type="button" className="cmp-btn cmp-btn-ghost" onClick={() => setScreen("list")}>
+                <CIcon name={i18n.dir() === "rtl" ? "chevronRight" : "chevronLeft"} size={16} />
+                <span className="cmp-btn-text">{t("automationUi.back")}</span>
+              </button>
+            ) : (
+              <button type="button" className="cmp-btn cmp-btn-primary" onClick={() => newAutomation()}>
+                <CIcon name="plus" size={16} />
+                <span className="cmp-btn-text">{t("automationUi.newRule")}</span>
+              </button>
+            )}
           </div>
-          <div className="automation-toolbar-actions">
-            <button type="button" className="secondary-action compact" onClick={() => void save()}>حفظ</button>
-            <button type="button" className="secondary-action compact" onClick={() => void simulateDraft()} disabled={!selectedId || simulating}>
-              {simulating ? "جاري التجربة…" : "تجربة المسودة"}
-            </button>
-            <button type="button" className="secondary-action compact" onClick={() => void testRun()} disabled={!selectedId}>تشغيل تجريبي</button>
-            <button type="button" className="secondary-action compact" onClick={() => void pauseAutomation()} disabled={!selectedId}>إيقاف</button>
-            <button type="button" className="primary-action compact green" onClick={() => void publish()} disabled={!organizationId}>نشر</button>
-          </div>
-          {publishError && <p className="hint-text" role="alert">{publishError}</p>}
         </header>
 
-        <div className="automation-trigger-config card">
-          <label className="field-label">
-            <span>كلمات مفتاحية (اختياري — مفصولة بفاصلة)</span>
-            <input
-              value={triggerKeywords}
-              onChange={(event) => setTriggerKeywords(event.target.value)}
-              placeholder="سعر, طلب, price"
-            />
-          </label>
-          {triggerType === "tag_added" && (
-            <label className="field-label">
-              <span>عند إضافة الوسم</span>
-              <select value={triggerTagId} onChange={(event) => setTriggerTagId(event.target.value)}>
-                <option value="">أي وسم</option>
-                {(tags.data ?? []).map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {triggerType === "button_clicked" && (
-            <label className="field-label">
-              <span>معرّف الزر (button_id)</span>
-              <input
-                value={triggerButtonId}
-                onChange={(event) => setTriggerButtonId(event.target.value)}
-                placeholder="send_details"
-              />
-            </label>
-          )}
-          {triggerType === "lifecycle_changed" && (
-            <label className="field-label">
-              <span>المرحلة المستهدفة</span>
-              <select
-                value={triggerLifecycleStage}
-                onChange={(event) => setTriggerLifecycleStage(event.target.value)}
-              >
-                {LIFECYCLE_TRIGGER_OPTIONS.map((item) => (
-                  <option key={item.value || "any"} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="field-label">
-            <span>رسالة التجربة</span>
-            <input value={testMessage} onChange={(event) => setTestMessage(event.target.value)} />
-          </label>
-          {simulateResult && (
-            <div className="automation-sim-result">
-              <h3 className="section-title-sm">معاينة المسار (بدون إرسال واتساب أو إنشاء صفقات)</h3>
-              <ol>
-                {(simulateResult.steps ?? []).map((step) => (
-                  <li key={step.node_id}>
-                    <strong>{step.label}</strong> · {step.node_type}
-                    {step.output?.preview ? ` — «${String(step.output.preview)}»` : ""}
-                    {step.output?.result != null ? ` — شرط: ${String(step.output.result)}` : ""}
-                  </li>
-                ))}
-              </ol>
-              {simulateResult.proposed_reply && <p>الرد المقترح: {simulateResult.proposed_reply}</p>}
-              {simulateResult.would_create_deal && <p>كان سيُنشئ صفقة CRM.</p>}
-              {simulateResult.would_assign_team && <p>كان سيحوّل المحادثة لفريق.</p>}
-              {simulateResult.conflict_note && <p className="hint-text">{simulateResult.conflict_note}</p>}
-            </div>
-          )}
-        </div>
+        {automations.isError && <ErrorState error={automations.error} onRetry={() => void automations.refetch()} />}
 
-        <div className="automation-workspace">
-          <aside className="node-palette">
-            <h3>العُقد</h3>
-            {NODE_GROUPS.map((group) => (
-              <div key={group.label} className="automation-node-group">
-                <strong>{group.label}</strong>
-                {group.nodes.map(([type, label, badge]) => (
-                  <button key={type} type="button" onClick={() => addNode(type, label)}>
-                    <span>{badge}</span>
-                    <strong>{label}</strong>
+        {screen === "list" && !automations.isError && (
+          <>
+            <StatCards {...counts} />
+            <Card title={t("automationUi.templates")} tip={t("automationUi.templatesHint")}>
+              <div className="au-templates">
+                {AUTOMATION_TEMPLATES.map((item) => (
+                  <button key={item.id} type="button" className="au-template" onClick={() => newAutomation(item.id)}>
+                    <strong>{t(`automationUi.templateNames.${item.id}`, { defaultValue: item.name })}</strong>
+                    <small>{t(`automationUi.templateDescriptions.${item.id}`, { defaultValue: item.description })}</small>
                   </button>
                 ))}
               </div>
-            ))}
-            {(selectedNode?.type === "condition" || selectedNode?.type === "business_hours") && (
-              <div className="condition-branch-actions">
-                <p className="hint-text">
-                  {selectedNode?.type === "business_hours" ? "فروع ساعات العمل:" : "فروع الشرط:"}
-                </p>
-                <button type="button" className="secondary-button" onClick={() => addNode("send_text", selectedNode?.type === "business_hours" ? "داخل الدوام" : "رد (نعم)", "true")}>
-                  {selectedNode?.type === "business_hours" ? "+ داخل الدوام" : "+ نعم"}
-                </button>
-                <button type="button" className="secondary-button" onClick={() => addNode("stop", selectedNode?.type === "business_hours" ? "خارج الدوام" : "تخطي (لا)", "false")}>
-                  {selectedNode?.type === "business_hours" ? "+ خارج الدوام" : "+ لا"}
-                </button>
-              </div>
-            )}
-          </aside>
-
-          <div className="automation-canvas">
-            <div className="automation-grid">
-              {nodes.map((node, index) => (
-                <div
-                  key={node.id}
-                  className={`flow-node type-${node.type} ${selectedNodeId === node.id ? "selected" : ""}`}
-                  style={{ left: node.position.x, top: node.position.y }}
-                  onClick={() => setSelectedNodeId(node.id)}
-                >
-                  <small>{node.type}</small>
-                  <strong>{String(node.data.label ?? node.type)}</strong>
-                  {index < nodes.length - 1 && <span className="node-connector">→</span>}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <aside className="node-inspector">
-            <h3>إعدادات العقدة</h3>
-            {!selectedNode && <p className="hint-text">اختر عقدة لتعديل إعداداتها.</p>}
-            {selectedNode && (
-              <div className="stack-form">
-                <label className="field-label">
-                  <span>العنوان</span>
-                  <input
-                    value={String(selectedNode.data.label ?? "")}
-                    onChange={(event) => updateSelectedNode({ label: event.target.value })}
-                  />
-                </label>
-
-                {selectedNode.type === "business_hours" && (
-                  <p className="hint-text">
-                    يفرّع المسار حسب ساعات عمل الوكيل (business_hours_json). يمكن تجاوزها بحقل JSON اختياري.
-                  </p>
-                )}
-                {selectedNode.type === "condition" && (
-                  <>
-                    <label className="field-label">
-                      <span>الحقل</span>
-                      <select
-                        value={String(selectedNode.data.field ?? "trigger.text")}
-                        onChange={(event) => updateSelectedNode({ field: event.target.value })}
-                      >
-                        <option value="trigger.text">نص الرسالة</option>
-                        <option value="trigger.from">رقم المرسل</option>
-                        <option value="trigger.message_type">نوع الرسالة</option>
-                        <option value="is_within_business_hours">داخل ساعات العمل</option>
-                      </select>
-                    </label>
-                    <label className="field-label">
-                      <span>المقارنة</span>
-                      <select
-                        value={String(selectedNode.data.operator ?? "contains")}
-                        onChange={(event) => updateSelectedNode({ operator: event.target.value })}
-                      >
-                        <option value="contains">يحتوي</option>
-                        <option value="equals">يساوي</option>
-                        <option value="not_equals">لا يساوي</option>
-                        <option value="starts_with">يبدأ بـ</option>
-                        <option value="exists">موجود</option>
-                      </select>
-                    </label>
-                    <label className="field-label">
-                      <span>القيمة</span>
-                      <input
-                        value={String(selectedNode.data.value ?? "")}
-                        onChange={(event) => updateSelectedNode({ value: event.target.value })}
-                      />
-                    </label>
-                  </>
-                )}
-
-                {selectedNode.type === "send_text" && (
-                  <label className="field-label">
-                    <span>نص الرسالة</span>
-                    <textarea
-                      value={String(selectedNode.data.text ?? "")}
-                      onChange={(event) => updateSelectedNode({ text: event.target.value })}
-                      placeholder="مرحباً، هذه رسالة آلية..."
-                    />
-                  </label>
-                )}
-
-                {selectedNode.type === "send_quick_reply" && (
-                  <label className="field-label">
-                    <span>الرد السريع</span>
-                    <select
-                      value={String(selectedNode.data.quick_reply_id ?? "")}
-                      onChange={(event) => updateSelectedNode({ quick_reply_id: event.target.value })}
-                    >
-                      <option value="">اختر الرد السريع</option>
-                      {(quickReplies.data ?? []).map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.title} ({item.shortcut})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                {selectedNode.type === "send_media" && (
-                  <>
-                    <label className="field-label">
-                      <span>نوع الوسائط</span>
-                      <select
-                        value={String(selectedNode.data.media_type ?? "image")}
-                        onChange={(event) => updateSelectedNode({ media_type: event.target.value })}
-                      >
-                        <option value="image">صورة</option>
-                        <option value="video">فيديو</option>
-                        <option value="audio">صوت</option>
-                        <option value="document">PDF / مستند</option>
-                      </select>
-                    </label>
-                    <label className="field-label">
-                      <span>رفع ملف</span>
-                      <input
-                        type="file"
-                        accept={MEDIA_ACCEPT}
-                        disabled={uploadingMedia}
-                        onChange={(e) => void handleNodeMediaUpload(e)}
-                      />
-                      {String(selectedNode.data.media_url ?? "").trim() !== "" && (
-                        <p className="hint-text">✓ {String(selectedNode.data.filename ?? "ملف مرفوع")}</p>
-                      )}
-                    </label>
-                    <label className="field-label">
-                      <span>رابط الملف (بديل)</span>
-                      <input
-                        value={String(selectedNode.data.media_url ?? "")}
-                        onChange={(event) => updateSelectedNode({ media_url: event.target.value })}
-                        placeholder="https://..."
-                        dir="ltr"
-                      />
-                    </label>
-                    <label className="field-label">
-                      <span>تعليق (اختياري)</span>
-                      <textarea
-                        value={String(selectedNode.data.caption ?? "")}
-                        onChange={(event) => updateSelectedNode({ caption: event.target.value })}
-                      />
-                    </label>
-                    {String(selectedNode.data.media_type ?? "") === "document" && (
-                      <label className="field-label">
-                        <span>اسم الملف</span>
-                        <input
-                          value={String(selectedNode.data.filename ?? "")}
-                          onChange={(event) => updateSelectedNode({ filename: event.target.value })}
-                          placeholder="catalog.pdf"
-                          dir="ltr"
-                        />
-                      </label>
-                    )}
-                  </>
-                )}
-
-                {selectedNode.type === "send_template" && (
-                  <>
-                    <label className="field-label">
-                      <span>القالب المعتمد</span>
-                      <select
-                        value={String(selectedNode.data.template_id ?? "")}
-                        onChange={(event) =>
-                          updateSelectedNode({ template_id: event.target.value, media_url: "", filename: "" })
-                        }
-                      >
-                        <option value="">اختر القالب</option>
-                        {approvedTemplates.map((item) => (
-                          <option key={item.id} value={item.id}>{item.name}</option>
+            </Card>
+            <Card title={t("pages.automations")} flush>
+              {!automations.isLoading && rows.length === 0 && !statusFilter ? (
+                <EmptyRules />
+              ) : (
+                <DataTable
+                  rows={rows}
+                  columns={columns}
+                  rowKey={(row) => row.id}
+                  onRowClick={loadAutomation}
+                  loading={automations.isLoading}
+                  emptyLabel={t("automationUi.emptyTitle")}
+                  searchText={(row) => `${row.name} ${describe(row)} ${row.status}`}
+                  toolbar={
+                    <label className="cmp-select">
+                      <select value={statusFilter} aria-label={t("automationUi.allStatuses")} onChange={(event) => setStatusFilter(event.target.value)}>
+                        <option value="">{t("automationUi.allStatuses")}</option>
+                        {(["draft", "active", "paused", "archived"] as const).map((status) => (
+                          <option key={status} value={status}>{t(`automationUi.status.${status}`)}</option>
                         ))}
                       </select>
                     </label>
-                    {selectedTemplateHeader && (
-                      <>
-                        <p className="hint-text">
-                          القالب يتضمن رأس {HEADER_FORMAT_LABELS[selectedTemplateHeader.format]}
-                          {!selectedTemplateHeader.mediaUrl ? " — ارفع الملف." : " — يمكن استبدال الملف."}
-                        </p>
-                        <label className="field-label">
-                          <span>ملف رأس القالب</span>
-                          <input
-                            type="file"
-                            accept={HEADER_MEDIA_ACCEPT}
-                            disabled={uploadingMedia}
-                            onChange={(e) => void handleNodeMediaUpload(e, true)}
-                          />
-                        </label>
-                      </>
-                    )}
-                  </>
-                )}
-
-                {selectedNode.type === "add_tag" && (
-                  <label className="field-label">
-                    <span>الوسم</span>
-                    <select
-                      value={String(selectedNode.data.tag_id ?? "")}
-                      onChange={(event) => updateSelectedNode({ tag_id: event.target.value })}
-                    >
-                      <option value="">اختر الوسم</option>
-                      {(tags.data ?? []).map((item) => (
-                        <option key={item.id} value={item.id}>{item.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                {selectedNode.type === "assign_team" && (
-                  <label className="field-label">
-                    <span>الفريق</span>
-                    <select
-                      value={String(selectedNode.data.team_id ?? "")}
-                      onChange={(event) => updateSelectedNode({ team_id: event.target.value })}
-                    >
-                      <option value="">اختر الفريق</option>
-                      {(teams.data ?? []).map((item) => (
-                        <option key={item.id} value={item.id}>{item.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                {selectedNode.type === "set_status" && (
-                  <label className="field-label">
-                    <span>الحالة</span>
-                    <select
-                      value={String(selectedNode.data.status ?? "open")}
-                      onChange={(event) => updateSelectedNode({ status: event.target.value })}
-                    >
-                      <option value="open">مفتوحة</option>
-                      <option value="pending">معلّقة</option>
-                      <option value="closed">مغلقة</option>
-                    </select>
-                  </label>
-                )}
-
-                {selectedNode.type === "delay" && (
-                  <>
-                    <label className="field-label">
-                      <span>عدد الثواني (حتى 30 فوري)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="30"
-                        value={Number(selectedNode.data.seconds ?? 0)}
-                        onChange={(event) => updateSelectedNode({ seconds: Number(event.target.value) })}
-                      />
-                    </label>
-                    <label className="field-label">
-                      <span>عدد الدقائق (يُجدول تلقائياً)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="1440"
-                        value={Number(selectedNode.data.minutes ?? 0)}
-                        onChange={(event) => updateSelectedNode({ minutes: Number(event.target.value) })}
-                      />
-                    </label>
-                  </>
-                )}
-
-                {selectedNode.type === "send_catalog" && (
-                  <>
-                    <label className="field-label checkbox-row">
-                      <input
-                        type="checkbox"
-                        checked={selectedNode.data.auto_send !== false}
-                        onChange={(event) => updateSelectedNode({ auto_send: event.target.checked })}
-                      />
-                      <span>إرسال الرد تلقائياً على WhatsApp</span>
-                    </label>
-                    <p className="hint-text">يستخدم نص رسالة العميل للبحث في الكتالوج.</p>
-                  </>
-                )}
-
-                {selectedNode.type === "ai_reply" && (
-                  <>
-                    <label className="field-label">
-                      <span>نوع الرد</span>
-                      <select
-                        value={String(selectedNode.data.mode ?? "kb_first")}
-                        onChange={(event) => updateSelectedNode({ mode: event.target.value })}
-                      >
-                        <option value="kb_first">قاعدة المعرفة أولاً</option>
-                        <option value="catalog_first">الكتالوج أولاً</option>
-                        <option value="combined">مدمج (KB + منتجات)</option>
-                        <option value="local">رد محلي فقط</option>
-                      </select>
-                    </label>
-                    <label className="field-label checkbox-row">
-                      <input
-                        type="checkbox"
-                        checked={selectedNode.data.auto_send !== false}
-                        onChange={(event) => updateSelectedNode({ auto_send: event.target.checked })}
-                      />
-                      <span>إرسال الرد تلقائياً</span>
-                    </label>
-                  </>
-                )}
-
-                {selectedNode.type === "create_deal" && (
-                  <>
-                    <label className="field-label">
-                      <span>عنوان الصفقة</span>
-                      <input
-                        value={String(selectedNode.data.title ?? "")}
-                        onChange={(event) => updateSelectedNode({ title: event.target.value })}
-                      />
-                    </label>
-                    <label className="field-label">
-                      <span>المرحلة</span>
-                      <select
-                        value={String(selectedNode.data.stage ?? "lead")}
-                        onChange={(event) => updateSelectedNode({ stage: event.target.value })}
-                      >
-                        <option value="lead">Lead</option>
-                        <option value="qualified">Qualified</option>
-                        <option value="proposal">Proposal</option>
-                        <option value="won">Won</option>
-                      </select>
-                    </label>
-                    <label className="field-label">
-                      <span>المبلغ</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={String(selectedNode.data.amount ?? "0")}
-                        onChange={(event) => updateSelectedNode({ amount: event.target.value })}
-                      />
-                    </label>
-                  </>
-                )}
-
-                {selectedNode.type === "webhook" && (
-                  <label className="field-label">
-                    <span>رابط HTTPS</span>
-                    <input
-                      value={String(selectedNode.data.url ?? "")}
-                      onChange={(event) => updateSelectedNode({ url: event.target.value })}
-                      placeholder="https://example.com/hook"
-                      dir="ltr"
-                    />
-                  </label>
-                )}
-              </div>
-            )}
-          </aside>
-        </div>
-
-        {selectedId && (
-          <section className="automation-runs-panel card">
-            <h3 className="section-title-sm">إحصائيات التشغيل</h3>
-            {stats.data && (
-              <div className="stats-grid automation-stats-grid">
-                <article className="metric-card"><span>إجمالي</span><strong>{stats.data.total_runs}</strong></article>
-                <article className="metric-card"><span>نجاح</span><strong>{stats.data.success_rate}%</strong></article>
-                <article className="metric-card"><span>متوسط (ث)</span><strong>{stats.data.avg_duration_seconds ?? "—"}</strong></article>
-                <article className="metric-card"><span>فشل</span><strong>{stats.data.by_status.failed ?? 0}</strong></article>
-              </div>
-            )}
-            <h3 className="section-title-sm">سجل التشغيل</h3>
-            {!runs.data?.length && <p className="hint-text">لا توجد عمليات تشغيل بعد.</p>}
-            {!!runs.data?.length && (
-              <div className="table-card">
-                <table>
-                  <thead>
-                    <tr><th>الحالة</th><th>بدأ</th><th>انتهى</th><th>الخطأ</th></tr>
-                  </thead>
-                  <tbody>
-                    {runs.data.map((item) => (
-                      <tr key={item.id}>
-                        <td>{RUN_STATUS_LABELS[item.status] ?? item.status}</td>
-                        <td>{item.started_at ? new Date(item.started_at).toLocaleString("ar") : "—"}</td>
-                        <td>{item.finished_at ? new Date(item.finished_at).toLocaleString("ar") : "—"}</td>
-                        <td>{item.error_message || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+                  }
+                />
+              )}
+            </Card>
+          </>
         )}
-      </section>
+
+        {screen === "editor" && (
+          <div className="au-editor">
+            <div className="au-editor-head">
+              <div className="au-identity">
+                <div className="au-identity-row">
+                  <label className="au-field au-grow">
+                    <span>{t("automationUi.name")}</span>
+                    <input value={name} aria-label={t("automationUi.name")} onChange={(event) => setName(event.target.value)} />
+                  </label>
+                  <label className="au-field">
+                    <span>{t("automationUi.branch")}</span>
+                    <select value={organizationId} aria-label={t("automationUi.branch")} onChange={(event) => setOrganizationId(event.target.value)}>
+                      <option value="">{t("automationUi.chooseBranch")}</option>
+                      {(organizations.data ?? []).map((item) => (
+                        <option key={item.id} value={item.id}>{item.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="au-meta">
+                  <Badge tone={statusTone(selectedAutomation?.status ?? "draft")}>
+                    {t(`automationUi.status.${selectedAutomation?.status ?? "draft"}`)}
+                  </Badge>
+                  <span>{t("automationUi.channel")}: {channelName}</span>
+                  {selectedAutomation && <span>{t("automationUi.version", { version: selectedAutomation.version })}</span>}
+                  {selectedAutomation?.updated_at && <span>{t("automationUi.updated", { time: formatDateTime(selectedAutomation.updated_at) })}</span>}
+                </div>
+              </div>
+              <div className="au-actions">
+                <button type="button" className="cmp-btn" onClick={() => void save()}>{t("automationUi.save")}</button>
+                <button type="button" className="cmp-btn" onClick={() => void simulateDraft()} disabled={!selectedId || simulating}>
+                  {simulating ? t("automationUi.simulating") : t("automationUi.simulate")}
+                </button>
+                <button type="button" className="cmp-btn" onClick={() => void testRun()} disabled={!selectedId}>{t("automationUi.testRun")}</button>
+                <button type="button" className="cmp-btn" onClick={() => void pauseAutomation()} disabled={!selectedId}>{t("automationUi.pause")}</button>
+                <button type="button" className="cmp-btn cmp-btn-primary" onClick={() => void publish()} disabled={!organizationId}>{t("automationUi.publish")}</button>
+              </div>
+            </div>
+            {publishError && <Note tone="warn">{publishError}</Note>}
+
+            <Card title={t("automationUi.sections.event")}>
+              <div className="au-identity-row">
+                <label className="au-field au-grow">
+                  <span>{t("automationUi.sections.event")}</span>
+                  <select
+                    value={triggerType}
+                    onChange={(event) => {
+                      setTriggerType(event.target.value);
+                      syncTriggerNode(event.target.value);
+                    }}
+                  >
+                    {TRIGGER_OPTIONS.map((item) => (
+                      <option key={item} value={item}>{triggerLabel(item)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="au-field au-grow">
+                  <span>{t("automationUi.fields.keywords")}</span>
+                  <input value={triggerKeywords} onChange={(event) => setTriggerKeywords(event.target.value)} placeholder="سعر, طلب, price" />
+                </label>
+              </div>
+              {triggerType === "tag_added" && (
+                <label className="au-field">
+                  <span>{t("automationUi.fields.onTag")}</span>
+                  <select value={triggerTagId} onChange={(event) => setTriggerTagId(event.target.value)}>
+                    <option value="">{t("automationUi.fields.anyTag")}</option>
+                    {(tags.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {triggerType === "button_clicked" && (
+                <label className="au-field">
+                  <span>{t("automationUi.fields.buttonId")}</span>
+                  <input value={triggerButtonId} dir="ltr" onChange={(event) => setTriggerButtonId(event.target.value)} />
+                </label>
+              )}
+              {triggerType === "lifecycle_changed" && (
+                <label className="au-field">
+                  <span>{t("automationUi.fields.targetStage")}</span>
+                  <select value={triggerLifecycleStage} onChange={(event) => setTriggerLifecycleStage(event.target.value)}>
+                    {LIFECYCLE_STAGES.map((item) => (
+                      <option key={item || "any"} value={item}>{item || t("automationUi.fields.anyStage")}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="au-field">
+                <span>{t("automationUi.fields.testMessage")}</span>
+                <input value={testMessage} onChange={(event) => setTestMessage(event.target.value)} />
+              </label>
+            </Card>
+
+            <div className="au-layout">
+              <div className="au-editor">
+                <Card title={t("automationUi.sections.conditions")}>
+                  <FlowCanvas nodes={nodes} edges={edges} selectedId={selectedNodeId} onSelect={setSelectedNodeId} />
+                </Card>
+                <Card title={t("automationUi.add")}>
+                  <p className="rp-muted">{t("automationUi.addHint")}</p>
+                  <div className="au-add-grid">
+                    {NODE_GROUPS.map((group) => (
+                      <div key={group.group} className="au-add-group">
+                        <strong>{t(`automationUi.groups.${group.group}`)}</strong>
+                        <div className="au-pills">
+                          {group.types.map((type) => (
+                            <button key={type} type="button" className="cmp-btn cmp-btn-sm" onClick={() => addNode(type, t(`automationUi.nodes.${type}`))}>
+                              {t(`automationUi.nodes.${type}`)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    {(selectedNode?.type === "condition" || selectedNode?.type === "business_hours") && (
+                      <div className="au-pills">
+                        <button
+                          type="button"
+                          className="cmp-btn cmp-btn-sm"
+                          onClick={() => addNode("send_text", selectedNode.type === "business_hours" ? t("automationUi.branchIn") : t("automationUi.branchYes"), "true")}
+                        >
+                          {selectedNode.type === "business_hours" ? `+ ${t("automationUi.branchIn")}` : `+ ${t("automationUi.branchYes")}`}
+                        </button>
+                        <button
+                          type="button"
+                          className="cmp-btn cmp-btn-sm"
+                          onClick={() => addNode("stop", selectedNode.type === "business_hours" ? t("automationUi.branchOut") : t("automationUi.branchNo"), "false")}
+                        >
+                          {selectedNode.type === "business_hours" ? `+ ${t("automationUi.branchOut")}` : `+ ${t("automationUi.branchNo")}`}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              </div>
+              <Card title={t("automationUi.sections.inspector")}>
+                <NodeInspector
+                  node={selectedNode}
+                  tags={tags.data ?? []}
+                  teams={teams.data ?? []}
+                  quickReplies={quickReplies.data ?? []}
+                  templates={templates.data ?? []}
+                  uploading={uploadingMedia}
+                  onChange={updateSelectedNode}
+                  onUpload={(event, header) => void handleNodeMediaUpload(event, header)}
+                />
+              </Card>
+            </div>
+
+            {simulateResult && (
+              <Card title={t("automationUi.simulateTitle")}>
+                <ol className="au-sim">
+                  {(simulateResult.steps ?? []).map((step) => (
+                    <li key={step.node_id}>
+                      <strong>{step.label}</strong> · {t(`automationUi.nodes.${step.node_type}`, { defaultValue: step.node_type })}
+                      {step.output?.preview ? ` — «${String(step.output.preview)}»` : ""}
+                      {step.output?.result != null ? ` — ${t("automationUi.conditionResult", { value: String(step.output.result) })}` : ""}
+                    </li>
+                  ))}
+                </ol>
+                {simulateResult.proposed_reply && <p>{t("automationUi.proposed", { text: simulateResult.proposed_reply })}</p>}
+                {simulateResult.would_create_deal && <p>{t("automationUi.wouldDeal")}</p>}
+                {simulateResult.would_assign_team && <p>{t("automationUi.wouldAssign")}</p>}
+                {simulateResult.conflict_note && <Note>{simulateResult.conflict_note}</Note>}
+              </Card>
+            )}
+
+            {selectedId && (
+              <>
+                <KpiGrid columns={4}>
+                  <Kpi icon="layers" tone="teal" label={t("automationUi.stats.total")} value={stats.data?.total_runs} loading={stats.isLoading} />
+                  <Kpi icon="check" tone="green" label={t("automationUi.stats.success")} value={stats.isLoading ? undefined : stats.data && stats.data.total_runs > 0 ? stats.data.success_rate : null} loading={stats.isLoading} display={(value) => `${value}%`} />
+                  <Kpi icon="clock" tone="blue" label={t("automationUi.stats.duration")} value={stats.data?.avg_duration_seconds ?? null} loading={stats.isLoading} />
+                  <Kpi icon="alert" tone="red" label={t("automationUi.stats.failed")} value={stats.data?.by_status.failed ?? 0} loading={stats.isLoading} />
+                </KpiGrid>
+                <RunLog runs={runs.data ?? []} nodes={nodes} loading={runs.isLoading} />
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </main>
   );
 }
