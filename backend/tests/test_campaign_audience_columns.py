@@ -18,9 +18,9 @@ def test_campaign_audience_table_has_requested_columns() -> None:
     for needle in [
         'variant="header"',
         "ExcelDateMultiFilter",
-        "تاريخ آخر حملة",
-        "campaign-audience-filters-top",
-        "campaigns-audience-table-striped",
+        "آخر حملة",
+        "cw-toolbar",
+        "cw-table",
         "audienceLastCampaignDates",
         'label="الفرع"',
         'label="القناة"',

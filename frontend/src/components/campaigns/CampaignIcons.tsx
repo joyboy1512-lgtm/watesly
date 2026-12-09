@@ -38,7 +38,15 @@ const PATHS = {
   x: "m6 6 12 12M18 6 6 18",
   flag: "M5 21V4m0 0h11l-2 4 2 4H5",
   reset: "M4 4v6h6M20 20v-6h-6M5 15a7 7 0 0 0 12 3M19 9A7 7 0 0 0 7 6",
-  drag: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"
+  drag: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
+  layers: "m12 2 10 5-10 5L2 7l10-5Zm-10 10 10 5 10-5M2 17l10 5 10-5",
+  upload: "M12 20V9m0 0-4 4m4-4 4 4M4 4h16",
+  image: "M4 4h16v16H4V4Zm4.5 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM20 15l-5-5L5 20",
+  phoneOff: "M3 3l18 18M8.6 4H5a1 1 0 0 0-1 1 16 16 0 0 0 4.7 10.3m2.1 1.9a16 16 0 0 0 7.2 2.8 1 1 0 0 0 1-1v-3.4l-4.5-1.5-1.7 1.7",
+  bellOff: "M3 3l18 18M18 14v-4a6 6 0 0 0-9.2-5M6.3 7.6A6 6 0 0 0 6 10v4l-2 3h12m-6 3a2 2 0 0 0 4 0",
+  snow: "M12 2v20M2 12h20M5 5l14 14M19 5 5 19",
+  flask: "M9 3h6m-5 0v6L4 20h16L14 9V3",
+  cart: "M3 4h2l2.4 11h10.4L20 8H6.2M9 20h.01M17 20h.01"
 } as const;
 
 export type CampaignIconName = keyof typeof PATHS;

@@ -1,10 +1,13 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, formatApiError } from "../lib/api";
 import { approveAndStartCampaign } from "../lib/campaignHelpers";
 import CampaignsDashboard from "../components/campaigns/CampaignsDashboard";
 import type { CampaignRow } from "../components/campaigns/campaignAnalytics";
+import { CIcon, type CampaignIconName } from "../components/campaigns/CampaignIcons";
+import { formatDate, formatDateTime, formatNumber, statusLabel, STATUS_META } from "../components/campaigns/campaignUi";
+import "../components/campaigns/campaignWizard.css";
 import { useCurrentUser } from "../hooks/usePermissions";
 import i18n from "../i18n";
 import { type PreflightCheck } from "../lib/growthFeatures";
@@ -59,7 +62,79 @@ type Template = {
   body_text: string | null;
   components: TemplateComponent[] | null;
   whatsapp_account_id: string;
+  language?: string;
+  category?: string;
 };
+
+type ExclusionKey =
+  | "period"
+  | "dnd"
+  | "invalid"
+  | "unreachable"
+  | "risky"
+  | "cold"
+  | "previously_sent"
+  | "sent_in_period"
+  | "ineligible";
+
+const PERIOD_EXCLUSION_KEYS: ExclusionKey[] = ["period", "sent_in_period"];
+const META_EXCLUSION_KEYS: ExclusionKey[] = [
+  "dnd",
+  "invalid",
+  "unreachable",
+  "risky",
+  "cold",
+  "previously_sent",
+  "ineligible"
+];
+const EXCLUSION_LABELS: Record<ExclusionKey, string> = {
+  period: "الفترة",
+  dnd: "عدم الإزعاج",
+  invalid: "رقم غير صالح",
+  unreachable: "غير قابل للوصول",
+  risky: "محفوف بالمخاطر",
+  cold: "بدون تفاعل سابق",
+  previously_sent: "سبق إرسالهم",
+  sent_in_period: "أُرسل لهم في الفترة",
+  ineligible: "غير مؤهل"
+};
+const TEMPLATE_CATEGORY_LABELS: Record<string, string> = {
+  marketing: "تسويقي",
+  utility: "خدمي",
+  authentication: "مصادقة"
+};
+const CAMPAIGN_MAX_RECIPIENTS = 10000;
+const AUDIENCE_PAGE_SIZE = 50;
+const WIZARD_STEPS = [
+  { step: 1, title: "الجمهور", hint: "من سيستلم الحملة" },
+  { step: 2, title: "الرسالة", hint: "القالب والمعاينة" },
+  { step: 3, title: "المراجعة", hint: "الاستبعادات وفحص Meta" },
+  { step: 4, title: "الإرسال", hint: "التوقيت والاعتماد" }
+] as const;
+
+function pageWindow(current: number, total: number): Array<number | "gap"> {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+  const pages = new Set([1, total, current - 1, current, current + 1]);
+  const sorted = Array.from(pages).filter((page) => page >= 1 && page <= total).sort((a, b) => a - b);
+  const out: Array<number | "gap"> = [];
+  sorted.forEach((page, index) => {
+    if (index > 0 && page - sorted[index - 1] > 1) out.push("gap");
+    out.push(page);
+  });
+  return out;
+}
+
+function initials(value: string) {
+  const parts = value.trim().split(/\s+/).filter(Boolean);
+  return (parts.slice(0, 2).map((part) => part[0]).join("") || "؟").toUpperCase();
+}
+
+function localTimeZoneLabel() {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const offset = -new Date().getTimezoneOffset() / 60;
+  const sign = offset >= 0 ? "+" : "−";
+  return `${zone} (UTC${sign}${Math.abs(offset)})`;
+}
 type Contact = ContactRow;
 type Segment = { id: string; name: string };
 type CampaignPeriodGroup = {
@@ -258,6 +333,21 @@ export default function CampaignsPage() {
   const [linkName, setLinkName] = useState("");
   const [linkMessage, setLinkMessage] = useState("");
   const [linkCampaignId, setLinkCampaignId] = useState("");
+  const [exclusionLog, setExclusionLog] = useState<Partial<Record<ExclusionKey, string[]>>>({});
+  const [preflightAt, setPreflightAt] = useState<number | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [templateSearch, setTemplateSearch] = useState("");
+  const [templateCategory, setTemplateCategory] = useState("");
+  const [templateLanguage, setTemplateLanguage] = useState("");
+  const [mediaSource, setMediaSource] = useState<"catalog" | "upload">("catalog");
+  const [audiencePage, setAudiencePage] = useState(1);
+  const [showAllSegments, setShowAllSegments] = useState(false);
+  const [sendMode, setSendMode] = useState<"now" | "schedule">("now");
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleTime, setScheduleTime] = useState("");
+  const [testQuery, setTestQuery] = useState("");
+  const [testContactId, setTestContactId] = useState<string | null>(null);
+  const [testSuggestOpen, setTestSuggestOpen] = useState(false);
 
   const organizations = useQuery({ queryKey: ["organizations"], queryFn: async () => (await api.get<Organization[]>("/organizations")).data });
   const channels = useQuery({ queryKey: ["channels"], queryFn: async () => (await api.get<Channel[]>("/channels")).data });
@@ -435,6 +525,10 @@ export default function CampaignsPage() {
     setExcelAudienceIds([]);
     setSegmentAudienceIds([]);
     setScheduledAtLocal("");
+    setScheduleDate("");
+    setScheduleTime("");
+    setSendMode("now");
+    setExclusionLog({});
     setCampaignMediaOverride(null);
     setPreflight(null);
     setCreateStep(1);
@@ -682,6 +776,7 @@ export default function CampaignsPage() {
       });
       const data = res.data as CampaignPreflight;
       setPreflight(data);
+      setPreflightAt(Date.now());
 
       // Period lookback: remove matching contacts so Meta check + campaign table
       // both follow the reduced audience (same cascade as final send count).
@@ -694,6 +789,7 @@ export default function CampaignsPage() {
       if (periodIds.length) {
         const remove = new Set(periodIds);
         setSelectedContacts((current) => current.filter((id) => !remove.has(id)));
+        logExclusion("period", periodIds);
         setExcludeSentInPeriod(true);
         toastStore.getState().show(
           `تم استبعاد ${periodIds.length.toLocaleString("ar")} بسبب الفترة السابقة — يتحدّث فحص Meta والحملات تلقائياً.`,
@@ -707,6 +803,7 @@ export default function CampaignsPage() {
       if (dndIds.length) {
         const remove = new Set(dndIds);
         setSelectedContacts((current) => current.filter((id) => !remove.has(id)));
+        logExclusion("dnd", dndIds);
         setAutoDndApplied(true);
         setAutoDndExcludedCount(dndIds.length);
         toastStore.getState().show(
@@ -754,9 +851,36 @@ export default function CampaignsPage() {
     excludeCampaignIds
   ]);
 
+  function logExclusion(key: ExclusionKey, ids: string[]) {
+    if (!ids.length) return;
+    setExclusionLog((current) => ({
+      ...current,
+      [key]: Array.from(new Set([...(current[key] ?? []), ...ids]))
+    }));
+  }
+
+  function restoreExclusion(key: ExclusionKey) {
+    const ids = exclusionLog[key] ?? [];
+    setExclusionLog((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    if (key === "unreachable" || key === "invalid") {
+      const other: ExclusionKey = key === "unreachable" ? "invalid" : "unreachable";
+      if (!(exclusionLog[other]?.length)) setExcludeUnreachable(false);
+    }
+    if (key === "risky") setExcludeRisky(false);
+    if (key === "previously_sent") setOnlyNeverSent(false);
+    if (!ids.length) return;
+    setSelectedContacts((current) => mergeContactIds(current, ids));
+    toastStore.getState().show(`تمت إعادة ${ids.length.toLocaleString("ar")} (${EXCLUSION_LABELS[key]}) إلى الجمهور.`, "success");
+  }
+
   function onOrganizationChange(value: string) {
     setOrganizationId(value);
     setChannelId("");
+    setExclusionLog({});
     setSelectedContacts([]);
     setExcelAudienceIds([]);
     setSegmentAudienceIds([]);
@@ -797,14 +921,16 @@ export default function CampaignsPage() {
     setSegmentAudienceIds([]);
     setShowSelectedOnly(false);
     setPreflight(null);
+    setExclusionLog({});
     toastStore.getState().show("تم مسح جمهور الحملة.", "success");
   }
 
-  function removeContactsFromSelection(ids: string[], label: string) {
+  function removeContactsFromSelection(ids: string[], label: string, key?: ExclusionKey) {
     if (!ids.length) {
       toastStore.getState().show(`لا يوجد ${label} ضمن التحديد الحالي.`, "error");
       return;
     }
+    if (key) logExclusion(key, ids);
     const remove = new Set(ids);
     setSelectedContacts((current) => {
       const next = current.filter((id) => !remove.has(id));
@@ -834,6 +960,8 @@ export default function CampaignsPage() {
         return;
       }
       const removed = channelScopedSelectedContacts.length - fallback.length;
+      const keptFallback = new Set(fallback);
+      logExclusion("ineligible", channelScopedSelectedContacts.filter((id) => !keptFallback.has(id)));
       setSelectedContacts(fallback);
       if (!options?.silent) {
         toastStore.getState().show(`تم الإبقاء على ${fallback.length} عميلاً مؤهلاً فقط.`, "success");
@@ -846,6 +974,8 @@ export default function CampaignsPage() {
       return;
     }
     const removed = channelScopedSelectedContacts.length - ids.length;
+    const kept = new Set(ids);
+    logExclusion("ineligible", channelScopedSelectedContacts.filter((id) => !kept.has(id)));
     setSelectedContacts(ids);
     if (!options?.silent) {
       toastStore.getState().show(`تم الإبقاء على ${ids.length} عميلاً مؤهلاً فقط (بعد فحص الأرقام).`, "success");
@@ -857,12 +987,16 @@ export default function CampaignsPage() {
     }
   }
 
-  function goWizardNext() {
-    if (createStep === 3 && preflight) {
+  function goToStep(target: 1 | 2 | 3 | 4) {
+    if (createStep === 3 && target > 3 && preflight) {
       // Align selection with who create() will actually send (DND always filtered).
       applyEligibleAudienceOnly({ silent: true });
     }
-    setCreateStep((step) => (step < 4 ? ((step + 1) as 1 | 2 | 3 | 4) : step));
+    setCreateStep(target);
+  }
+
+  function goWizardNext() {
+    if (createStep < 4) goToStep((createStep + 1) as 1 | 2 | 3 | 4);
   }
 
   async function importAudience(event: FormEvent<HTMLFormElement>) {
@@ -1050,6 +1184,14 @@ export default function CampaignsPage() {
       toastStore.getState().show("اختر جمهور الحملة (Excel أو شريحة أو جهات اتصال).", "error");
       return;
     }
+    if (!name.trim()) {
+      toastStore.getState().show("أدخل اسم الحملة في الخطوة الأولى.", "error");
+      return;
+    }
+    if (sendMode === "schedule" && !scheduledAtLocal) {
+      toastStore.getState().show("اختر تاريخ ووقت الجدولة، أو اختر «إرسال الآن».", "error");
+      return;
+    }
     if (templateHeader && !templateHeader.mediaUrl && !campaignMediaOverride) {
       toastStore.getState().show("القالب يتطلب وسائط في الرأس — ارفع صورة أو فيديو أو PDF.", "error");
       return;
@@ -1099,6 +1241,11 @@ export default function CampaignsPage() {
       setSegmentAudienceIds([]);
       setCampaignMediaOverride(null);
       setScheduledAtLocal("");
+      setScheduleDate("");
+      setScheduleTime("");
+      setSendMode("now");
+      setExclusionLog({});
+      setCreateStep(1);
       setHighlightCampaignId(campaignId);
       setActiveTab("list");
       if (scheduledAtIso) {
@@ -1177,6 +1324,360 @@ export default function CampaignsPage() {
     }
   }
 
+  useEffect(() => {
+    if (activeTab !== "create") return;
+    const timer = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [activeTab]);
+
+  const allSegments = segments.data ?? [];
+  const visibleSegments = showAllSegments ? allSegments : allSegments.slice(0, 3);
+  const segmentCountQueries = useQueries({
+    queries: visibleSegments.map((segment) => ({
+      queryKey: ["segment-count", segment.id],
+      queryFn: async () =>
+        (await api.get<{ count: number }>(`/platform/segments/${segment.id}/count`)).data.count,
+      enabled: activeTab === "create" && createStep === 1,
+      staleTime: 300_000
+    }))
+  });
+
+  const templateCategories = useMemo(
+    () => Array.from(new Set(accountTemplates.map((item) => (item.category ?? "").toLowerCase()).filter(Boolean))),
+    [accountTemplates]
+  );
+  const templateLanguages = useMemo(
+    () => Array.from(new Set(accountTemplates.map((item) => item.language ?? "").filter(Boolean))),
+    [accountTemplates]
+  );
+  const filteredTemplates = useMemo(() => {
+    const term = templateSearch.trim().toLowerCase();
+    return accountTemplates.filter((item) => {
+      if (templateCategory && (item.category ?? "").toLowerCase() !== templateCategory) return false;
+      if (templateLanguage && item.language !== templateLanguage) return false;
+      if (!term) return true;
+      return `${item.name} ${item.body_text ?? ""}`.toLowerCase().includes(term);
+    });
+  }, [accountTemplates, templateSearch, templateCategory, templateLanguage]);
+  const catalogImages = useMemo(
+    () => (catalogProducts.data ?? []).filter((item) => item.image_url).slice(0, 14),
+    [catalogProducts.data]
+  );
+
+  const audiencePageCount = Math.max(1, Math.ceil(filteredContacts.length / AUDIENCE_PAGE_SIZE));
+  const currentAudiencePage = Math.min(audiencePage, audiencePageCount);
+  const audiencePageRows = filteredContacts.slice(
+    (currentAudiencePage - 1) * AUDIENCE_PAGE_SIZE,
+    currentAudiencePage * AUDIENCE_PAGE_SIZE
+  );
+  const allVisibleSelected =
+    filteredContacts.length > 0 && filteredContacts.every((item) => selectedContactIdSet.has(item.id));
+
+  const exclusionCounts = useMemo(() => {
+    const seen = new Set<string>();
+    const counts: Partial<Record<ExclusionKey, number>> = {};
+    for (const key of [...PERIOD_EXCLUSION_KEYS, ...META_EXCLUSION_KEYS]) {
+      let count = 0;
+      for (const id of exclusionLog[key] ?? []) {
+        if (selectedContactIdSet.has(id) || seen.has(id)) continue;
+        seen.add(id);
+        count += 1;
+      }
+      counts[key] = count;
+    }
+    return counts;
+  }, [exclusionLog, selectedContactIdSet]);
+  const sumExclusions = (keys: ExclusionKey[]) => keys.reduce((total, key) => total + (exclusionCounts[key] ?? 0), 0);
+  const currentAudienceCount = channelScopedSelectedContacts.length;
+  const periodRemovedCount = sumExclusions(PERIOD_EXCLUSION_KEYS);
+  const loggedMetaRemovedCount = sumExclusions(META_EXCLUSION_KEYS);
+  const campaignRemovedCount =
+    preflight && excludeCampaignIds.length
+      ? Math.max(0, currentAudienceCount - (preflight.selected_after_isolation ?? currentAudienceCount))
+      : 0;
+  const pendingMetaRemovedCount = preflight
+    ? Math.max(0, currentAudienceCount - campaignRemovedCount - sendableAudienceCount)
+    : 0;
+  const metaRemovedCount = loggedMetaRemovedCount + pendingMetaRemovedCount;
+  const baseAudienceCount = currentAudienceCount + periodRemovedCount + loggedMetaRemovedCount;
+  const totalRemovedCount = Math.max(0, baseAudienceCount - sendableAudienceCount);
+  const metaRemovedDetail = META_EXCLUSION_KEYS.filter((key) => (exclusionCounts[key] ?? 0) > 0)
+    .map((key) => `${EXCLUSION_LABELS[key]} ${formatNumber(exclusionCounts[key])}`)
+    .concat(pendingMetaRemovedCount > 0 ? [`غير مؤهل ${formatNumber(pendingMetaRemovedCount)}`] : [])
+    .join(" · ");
+  const pct = (value: number) => (baseAudienceCount > 0 ? Math.round((value / baseAudienceCount) * 100) : 0);
+  const coldInAudience = preflight
+    ? (preflight.cold_audience_contact_ids ?? []).filter((id) => selectedContactIdSet.has(id)).length
+    : 0;
+  const preflightAgeLabel = preflightAt
+    ? (() => {
+        const minutes = Math.max(0, Math.floor((nowTick - preflightAt) / 60_000));
+        return minutes < 1 ? "الآن" : `قبل ${formatNumber(minutes)} دقيقة`;
+      })()
+    : "لم يُفحص بعد";
+
+  const selectedOrganization = (organizations.data ?? []).find((item) => item.id === organizationId) ?? null;
+  const selectedChannel = (channels.data ?? []).find((item) => item.id === (channelId || selectedAccountChannelId)) ?? null;
+  const accountLabel = selectedAccount
+    ? [selectedAccount.verified_name || selectedAccount.channel_name, selectedAccount.display_phone_number].filter(Boolean).join(" · ")
+    : "—";
+  const audienceSourcesLabel =
+    [
+      manualSelectedCount > 0 || (baseAudienceCount > 0 && !excelAudienceIds.length && !segmentAudienceIds.length)
+        ? "جهات الاتصال"
+        : null,
+      segmentAudienceIds.length > 0 ? "شريحة" : null,
+      excelAudienceIds.length > 0 ? "Excel" : null
+    ]
+      .filter(Boolean)
+      .join(" + ") || "—";
+  const scheduleLabel =
+    sendMode === "schedule"
+      ? scheduledAtLocal
+        ? formatDateTime(new Date(scheduledAtLocal).toISOString())
+        : "لم يُحدد"
+      : "إرسال فوري";
+  const canApprove = (currentUser.data?.permissions ?? []).includes("campaigns.approve");
+  const mediaMissing = Boolean(templateHeader && !templateHeader.mediaUrl && !campaignMediaOverride);
+  const readiness: Array<{ tone: "ok" | "wait" | "warn"; text: string }> = [
+    sendableAudienceCount > 0
+      ? { tone: "ok", text: `الجمهور محدد: ${formatNumber(sendableAudienceCount)} عميلاً بعد الاستبعاد` }
+      : { tone: "warn", text: "لا يوجد مستلمون مؤهلون بعد — عد إلى خطوة الجمهور" },
+    name.trim()
+      ? { tone: "ok", text: `اسم الحملة: ${name.trim()}` }
+      : { tone: "warn", text: "أدخل اسم الحملة في خطوة الجمهور" },
+    selectedTemplate
+      ? { tone: "ok", text: `القالب ${selectedTemplate.name} معتمد من Meta` }
+      : { tone: "wait", text: "اختر قالباً معتمداً في خطوة الرسالة" },
+    ...(mediaMissing ? [{ tone: "warn" as const, text: "القالب يتطلب وسائط في الرأس — اختر صورة أو ارفع ملفاً" }] : []),
+    preflightAt
+      ? { tone: "ok", text: `تم فحص الجمهور عبر Meta ${preflightAgeLabel}` }
+      : { tone: "wait", text: "لم يُفحص الجمهور عبر Meta بعد" },
+    sendableAudienceCount <= CAMPAIGN_MAX_RECIPIENTS
+      ? { tone: "ok", text: `العدد ضمن الحد الأقصى للحملة (${formatNumber(CAMPAIGN_MAX_RECIPIENTS)})` }
+      : { tone: "warn", text: `العدد يتجاوز الحد الأقصى للحملة (${formatNumber(CAMPAIGN_MAX_RECIPIENTS)})` },
+    ...(sendMode === "schedule" && !scheduledAtLocal
+      ? [{ tone: "warn" as const, text: "حدد تاريخ ووقت الجدولة" }]
+      : []),
+    canApprove
+      ? { tone: "ok", text: "لديك صلاحية الاعتماد — تبدأ الحملة مباشرة بعد الإنشاء" }
+      : { tone: "warn", text: "الحملة تحتاج اعتماد مدير قبل بدء الإرسال" }
+  ];
+  const canSubmit =
+    sendableAudienceCount > 0 &&
+    Boolean(name.trim()) &&
+    Boolean(selectedTemplate) &&
+    !mediaMissing &&
+    !(sendMode === "schedule" && !scheduledAtLocal);
+
+  const testSuggestions = useMemo(() => {
+    const term = testQuery.trim().toLowerCase();
+    if (term.length < 2) return [];
+    return (contacts.data ?? [])
+      .filter((item) =>
+        `${item.display_name ?? ""} ${item.external_address}`.toLowerCase().includes(term)
+      )
+      .slice(0, 6);
+  }, [contacts.data, testQuery]);
+  const testContact = testContactId ? contactById.get(testContactId) ?? null : null;
+
+  function updateSchedule(date: string, time: string) {
+    setScheduleDate(date);
+    setScheduleTime(time);
+    setScheduledAtLocal(date && time ? `${date}T${time}` : "");
+  }
+
+  function selectSendMode(mode: "now" | "schedule") {
+    setSendMode(mode);
+    if (mode === "now") setScheduledAtLocal("");
+    else setScheduledAtLocal(scheduleDate && scheduleTime ? `${scheduleDate}T${scheduleTime}` : "");
+  }
+
+  type MetaTile = {
+    id: string;
+    label: string;
+    value: number;
+    icon: CampaignIconName;
+    tone: "g" | "t" | "s" | "r" | "a" | "p" | "b";
+    exclusion?: { key: ExclusionKey; ids: string[]; onApply?: () => void };
+    note?: string;
+  };
+  const metaTiles: MetaTile[] = preflight
+    ? [
+        { id: "eligible", label: "مؤهل للإرسال", value: sendableAudienceCount, icon: "check", tone: "g" },
+        { id: "reachable", label: "قابل للوصول", value: preflight.reachable ?? 0, icon: "send", tone: "t" },
+        {
+          id: "unreachable",
+          label: "غير قابل للوصول",
+          value: preflight.unreachable ?? 0,
+          icon: "phoneOff",
+          tone: "s",
+          exclusion: { key: "unreachable", ids: preflight.unreachable_contact_ids ?? [], onApply: () => setExcludeUnreachable(true) }
+        },
+        {
+          id: "risky",
+          label: "محفوف بالمخاطر",
+          value: preflight.risky ?? 0,
+          icon: "alert",
+          tone: "a",
+          exclusion: { key: "risky", ids: preflight.risky_contact_ids ?? [], onApply: () => setExcludeRisky(true) }
+        },
+        {
+          id: "invalid",
+          label: "رقم غير صالح",
+          value: preflight.invalid_phone ?? 0,
+          icon: "x",
+          tone: "r",
+          exclusion: { key: "invalid", ids: preflight.invalid_phone_contact_ids ?? [], onApply: () => setExcludeUnreachable(true) }
+        },
+        {
+          id: "dnd",
+          label: "عدم الإزعاج",
+          value: autoDndApplied ? autoDndExcludedCount : preflight.marketing_opt_out ?? 0,
+          icon: "bellOff",
+          tone: "p",
+          note: "يُستبعد تلقائياً"
+        },
+        {
+          id: "cold",
+          label: "بدون تفاعل سابق",
+          value: preflight.cold_audience ?? preflight.never_messaged,
+          icon: "snow",
+          tone: "b",
+          exclusion: { key: "cold", ids: preflight.cold_audience_contact_ids ?? [] }
+        },
+        {
+          id: "previously_sent",
+          label: "سبق إرسالهم",
+          value: preflight.previously_sent ?? 0,
+          icon: "refresh",
+          tone: "s",
+          exclusion: { key: "previously_sent", ids: preflight.previously_sent_contact_ids ?? [], onApply: () => setOnlyNeverSent(true) }
+        },
+        ...((preflight.sent_in_period_contact_ids?.length ?? 0) > 0 || (exclusionCounts.sent_in_period ?? 0) > 0
+          ? [
+              {
+                id: "sent_in_period",
+                label: "أُرسل لهم في الفترة",
+                value: preflight.sent_in_period ?? 0,
+                icon: "calendar" as const,
+                tone: "s" as const,
+                exclusion: {
+                  key: "sent_in_period" as const,
+                  ids: preflight.sent_in_period_contact_ids ?? [],
+                  onApply: () => setExcludeSentInPeriod(true)
+                }
+              }
+            ]
+          : [])
+      ]
+    : [];
+
+  function toggleMetaExclusion(tile: MetaTile) {
+    if (!tile.exclusion) return;
+    const { key, ids, onApply } = tile.exclusion;
+    if ((exclusionCounts[key] ?? 0) > 0) {
+      restoreExclusion(key);
+      return;
+    }
+    removeContactsFromSelection(
+      ids.filter((id) => selectedContactIdSet.has(id)),
+      tile.label,
+      key
+    );
+    onApply?.();
+  }
+
+  const summaryRows: Array<[string, string]> =
+    createStep === 1
+      ? [
+          ["اسم الحملة", name.trim() || "—"],
+          ["الفرع", selectedOrganization?.name ?? "—"],
+          ["القناة", selectedChannel?.name ?? "—"],
+          ["المصادر", audienceSourcesLabel],
+          ["الرسالة", selectedTemplate?.name ?? "—"],
+          ["التوقيت", sendMode === "schedule" ? scheduleLabel : "—"]
+        ]
+      : createStep === 2
+        ? [
+            ["اسم الحملة", name.trim() || "—"],
+            ["الحساب", accountLabel],
+            ["القالب", selectedTemplate?.name ?? "—"],
+            ["الجمهور", formatNumber(currentAudienceCount)]
+          ]
+        : createStep === 3
+          ? [
+              ["اسم الحملة", name.trim() || "—"],
+              ["إجمالي الرسائل", formatNumber(sendableAudienceCount)],
+              ["القالب", selectedTemplate?.name ?? "—"],
+              ["الجمهور المختار", formatNumber(baseAudienceCount)],
+              ["فحص Meta", preflightAgeLabel],
+              ["التوقيت", sendMode === "schedule" ? scheduleLabel : "—"]
+            ]
+          : [
+              ["اسم الحملة", name.trim() || "—"],
+              ["الحساب", selectedAccount?.display_phone_number ?? "—"],
+              ["القالب", selectedTemplate ? `${selectedTemplate.name}${selectedTemplate.language ? ` · ${selectedTemplate.language}` : ""}` : "—"],
+              ["زر عدم الإزعاج", includeOptOutOption ? "مفعّل" : "غير مفعّل"],
+              ["الموعد", scheduleLabel]
+            ];
+  const summaryBig =
+    createStep === 1
+      ? { label: "الجمهور المحدد", value: currentAudienceCount, delta: `من ${formatNumber(filteredContacts.length)} ظاهر`, neg: false }
+      : createStep === 2
+        ? { label: "الجمهور المحدد", value: currentAudienceCount, delta: audienceSourcesLabel, neg: false }
+        : createStep === 3
+          ? {
+              label: "المستلمون المستهدفون",
+              value: sendableAudienceCount,
+              delta: totalRemovedCount > 0 ? `−${formatNumber(totalRemovedCount)} بعد الاستبعاد` : "بدون استبعادات",
+              neg: totalRemovedCount > 0
+            }
+          : { label: "سيُرسل إلى", value: sendableAudienceCount, delta: "عميلاً مؤهلاً", neg: false };
+
+  function renderSummaryCard() {
+    return (
+      <div className="cw-card">
+        <div className="cw-card-h">
+          <div>
+            <h3>ملخص الحملة</h3>
+            <p>يتحدث مع كل خطوة</p>
+          </div>
+        </div>
+        <div className="cw-card-b">
+          <div className="cw-big">
+            <small>{summaryBig.label}</small>
+            <strong>{formatNumber(summaryBig.value)}</strong>
+            <span className={`delta${summaryBig.neg ? " neg" : ""}`}>{summaryBig.delta}</span>
+          </div>
+          <div style={{ marginTop: 8 }}>
+            {summaryRows.map(([label, value]) => (
+              <div key={label} className="cw-sum-row">
+                <span>{label}</span>
+                <b title={value}>{value}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const templatePreview = selectedTemplate ? (
+    <WhatsAppTemplatePreview
+      compact
+      bodyText={selectedTemplate.body_text}
+      components={selectedTemplate.components}
+      mediaOverride={
+        campaignMediaOverride
+          ? { mediaUrl: campaignMediaOverride.public_url, filename: campaignMediaOverride.filename }
+          : undefined
+      }
+      businessName={selectedAccount?.verified_name || selectedAccount?.display_phone_number || "نشاطك التجاري"}
+      templateName={selectedTemplate.name}
+    />
+  ) : null;
+
   return (
     <main className={`page campaigns-page${activeTab === "list" ? " campaigns-page-dashboard" : ""}`}>
       <CampaignsDashboard
@@ -1253,1107 +1754,1251 @@ export default function CampaignsPage() {
       )}
 
       {activeTab === "create" && (
-        <section ref={createRef} className="card campaigns-manage-card">
-          <div className="admin-table-header">
-            <div>
-              <h2>إنشاء حملة جديدة</h2>
-              <small>معالج من 4 خطوات: جمهور → رسالة → مراجعة → إرسال</small>
-            </div>
+        <section ref={createRef} className="cw">
+          <div className="cw-head">
+            <h1>إنشاء حملة جديدة</h1>
+            <p>أربع خطوات: الجمهور ← الرسالة ← المراجعة ← الإرسال. لن تُرسل أي رسالة قبل الخطوة الأخيرة.</p>
           </div>
 
-          <div className="campaign-wizard-steps" role="tablist" aria-label="خطوات إنشاء الحملة">
-            {([
-              [1, "الجمهور"],
-              [2, "الرسالة"],
-              [3, "المراجعة"],
-              [4, "الإرسال"]
-            ] as const).map(([step, label]) => (
-              <button
-                key={step}
-                type="button"
-                className={createStep === step ? "campaign-wizard-step active" : "campaign-wizard-step"}
-                onClick={() => setCreateStep(step)}
-              >
-                <span>{step}</span>
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="campaigns-context-row">
-            <label className="field-label">
-              <span>الفرع</span>
-              <select value={organizationId} onChange={(e) => onOrganizationChange(e.target.value)} required form="campaign-create-form">
-                <option value="">اختر الفرع</option>
-                {(organizations.data ?? []).map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field-label">
-              <span>القناة (لاستيراد Excel)</span>
-              <select value={channelId} onChange={(e) => setChannelId(e.target.value)} disabled={!organizationId}>
-                <option value="">اختر القناة</option>
-                {orgChannels.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-              {!channelId && selectedAccountChannelId ? (
-                <small className="hint-text">تُستخدم قناة حساب WhatsApp تلقائياً إن تُركت فارغة.</small>
-              ) : null}
-            </label>
-          </div>
-
-          <div className={`campaigns-create-stack campaign-wizard-active-step-${createStep}`}>
-            <form id="campaign-create-form" className="campaigns-panel campaigns-settings-panel stack-form" onSubmit={create}>
-              <h3>إعدادات الحملة</h3>
-              <div className="campaigns-settings-fields">
-              <label className="field-label">
-                <span>اسم الحملة</span>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="عرض رمضان 2026"
-                  required
-                />
-              </label>
-              <label className="field-label">
-                <span>حساب WhatsApp</span>
-                <select
-                  value={accountId}
-                  onChange={(e) => {
-                    const nextAccountId = e.target.value;
-                    setAccountId(nextAccountId);
-                    const account = (accounts.data ?? []).find((item) => item.id === nextAccountId);
-                    if (account?.channel_id) setChannelId(account.channel_id);
-                    setTemplateId("");
-                    setCampaignMediaOverride(null);
-                    setPreflight(null);
-                  }}
-                  required
+          <div className="cw-card cw-stepper" role="tablist" aria-label="خطوات إنشاء الحملة">
+            {WIZARD_STEPS.map(({ step, title, hint }) => {
+              const state = step < createStep ? "done" : step === createStep ? "on" : "";
+              return (
+                <button
+                  key={step}
+                  type="button"
+                  role="tab"
+                  aria-selected={step === createStep}
+                  className={`cw-step ${state}`}
+                  onClick={() => goToStep(step)}
                 >
-                  <option value="">اختر الحساب</option>
-                  {(accounts.data ?? []).map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.channel_name ? `${item.channel_name} · ` : ""}
-                      {item.verified_name || item.display_phone_number}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                <span>القالب المعتمد</span>
-                <select
-                  value={templateId}
-                  onChange={(e) => {
-                    setTemplateId(e.target.value);
-                    setCampaignMediaOverride(null);
-                  }}
-                  required
-                  disabled={!accountId}
-                >
-                  <option value="">
-                    {accountId ? "اختر القالب" : "اختر حساب WhatsApp أولاً"}
-                  </option>
-                  {accountTemplates.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select>
-              </label>
-              </div>
-              {accountId && accountTemplates.length === 0 && (
-                <p className="hint-text campaign-warning">
-                  لا توجد قوالب معتمدة لهذا الحساب. افتح{" "}
-                  <Link to="/templates">صفحة القوالب</Link>
-                  {" "}→ تبويب «مزامنة من Meta» → اختر نفس الحساب → Sync.
-                </p>
-              )}
-              <p className="hint-text">
-                لظهور زر «تسوق الآن» أسفل الرسالة: أنشئ قالباً مع رابط الموقع من{" "}
-                <Link to="/templates">القوالب</Link>
-                {" "}ثم اختره هنا بعد اعتماده.
-              </p>
-              {accountId && templateId && selectedAccount && selectedTemplate && selectedTemplate.whatsapp_account_id !== accountId && (
-                <p className="hint-text campaign-warning">
-                  هذا القالب لا ينتمي للحساب المختار — اختر قالباً من نفس القناة.
-                </p>
-              )}
-              {templateHeader && (
-                <div className="campaign-template-media">
-                  <p className="hint-text">
-                    القالب يتضمن رأس {HEADER_FORMAT_LABELS[templateHeader.format]}
-                    {templateHeader.mediaUrl ? " — يُستخدم الملف المخزّن أو ارفع بديلاً." : " — ارفع الملف المطلوب."}
-                  </p>
-                  <label className="field-label">
-                    <span>ملف رأس القالب (اختياري للاستبدال)</span>
-                    <input
-                      type="file"
-                      accept={HEADER_MEDIA_ACCEPT}
-                      onChange={(e) => void onCampaignMediaChange(e)}
-                      disabled={uploadingCampaignMedia}
-                    />
-                    {campaignMediaOverride && (
-                      <p className="hint-text">✓ {campaignMediaOverride.filename}</p>
-                    )}
-                  </label>
-                  {(catalogProducts.data ?? []).some((item) => item.image_url) && (
-                    <label className="field-label">
-                      <span>أو اختر صورة من الكatalog</span>
-                      <select
-                        value=""
-                        onChange={(e) => {
-                          const product = (catalogProducts.data ?? []).find((item) => item.id === e.target.value);
-                          if (!product?.image_url) return;
-                          setCampaignMediaOverride({
-                            id: product.id,
-                            filename: `${product.name}.jpg`,
-                            content_type: "image/jpeg",
-                            size_bytes: 0,
-                            object_key: product.id,
-                            public_url: product.image_url
-                          });
-                        }}
-                      >
-                        <option value="">—</option>
-                        {(catalogProducts.data ?? [])
-                          .filter((item) => item.image_url)
-                          .map((item) => (
-                            <option key={item.id} value={item.id}>{item.name}</option>
-                          ))}
+                  <span className="cw-step-num">{step < createStep ? <CIcon name="check" size={15} /> : step}</span>
+                  <span>
+                    <b>{title}</b>
+                    <small>{hint}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <form id="campaign-create-form" onSubmit={create} hidden />
+
+          {createStep === 1 && (
+            <div className="cw-grid">
+              <div className="cw-stack">
+                <div className="cw-card">
+                  <div className="cw-card-h">
+                    <div>
+                      <h3>هوية الحملة</h3>
+                      <p>اسم واضح يسهّل العثور على الحملة ومقارنة نتائجها لاحقاً.</p>
+                    </div>
+                  </div>
+                  <div className="cw-card-b cw-row cw-cols-3">
+                    <label className="cw-field">
+                      اسم الحملة
+                      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="عرض نهاية العام" />
+                    </label>
+                    <label className="cw-field">
+                      الفرع
+                      <select value={organizationId} onChange={(e) => onOrganizationChange(e.target.value)}>
+                        <option value="">اختر الفرع</option>
+                        {(organizations.data ?? []).map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
                       </select>
                     </label>
-                  )}
-                </div>
-              )}
-              {selectedTemplate && (
-                <div className="campaign-template-preview-wrap">
-                  <WhatsAppTemplatePreview
-                    compact
-                    bodyText={selectedTemplate.body_text}
-                    components={selectedTemplate.components}
-                    mediaOverride={
-                      campaignMediaOverride
-                        ? {
-                            mediaUrl: campaignMediaOverride.public_url,
-                            filename: campaignMediaOverride.filename
-                          }
-                        : undefined
-                    }
-                    businessName={
-                      selectedAccount?.verified_name ||
-                      selectedAccount?.display_phone_number ||
-                      "نشاطك التجاري"
-                    }
-                    templateName={selectedTemplate.name}
-                  />
-                </div>
-              )}
-              {!approvedTemplates.length && (
-                <p className="hint-text">لا توجد قوالب معتمدة — أضف من صفحة القوالب أو زامِن من Meta.</p>
-              )}
-            </form>
-
-            <div className="campaigns-panel campaigns-exclude-panel stack-form">
-              <div className="admin-table-header campaigns-exclude-card-head">
-                <div>
-                  <h3 className="section-title-sm">الاستبعادات والفحص قبل الإرسال</h3>
-                  <p className="hint-text">مراحل منظمة: فترة الإرسال، ثم الحملات، ثم فحص Meta، ثم الاستبعاد بعد النتيجة.</p>
-                </div>
-              </div>
-
-              <section className="campaign-exclude-stage-card" aria-labelledby="exclude-stage-1">
-                <div className="campaign-exclude-stage-head">
-                  <span className="campaign-exclude-stage-num">1</span>
-                  <div>
-                    <h4 id="exclude-stage-1">الاستبعاد حسب الفترة</h4>
-                    <p className="hint-text">
-                      اكتب عدد الأيام أو الأشهر أو السنوات — يُستبعد من أُرسل لهم من الآن إلى هذه المدة السابقة إن كانوا ضمن الجمهور المختار.
-                    </p>
+                    <label className="cw-field">
+                      القناة
+                      <select value={channelId} onChange={(e) => setChannelId(e.target.value)} disabled={!organizationId}>
+                        <option value="">اختر القناة</option>
+                        {orgChannels.map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
                 </div>
-                <div className="campaign-period-units">
-                  <label className="field-label">
-                    <span>يوم</span>
-                    <input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      placeholder="0"
-                      value={excludePeriodDays}
-                      onChange={(event) => {
-                        setExcludePeriodDays(event.target.value);
-                        if (parsePeriodCount(event.target.value) > 0) setExcludeSentInPeriod(true);
-                      }}
-                    />
-                  </label>
-                  <label className="field-label">
-                    <span>شهر</span>
-                    <input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      placeholder="0"
-                      value={excludePeriodMonths}
-                      onChange={(event) => {
-                        setExcludePeriodMonths(event.target.value);
-                        if (parsePeriodCount(event.target.value) > 0) setExcludeSentInPeriod(true);
-                      }}
-                    />
-                  </label>
-                  <label className="field-label">
-                    <span>سنة</span>
-                    <input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      placeholder="0"
-                      value={excludePeriodYears}
-                      onChange={(event) => {
-                        setExcludePeriodYears(event.target.value);
-                        if (parsePeriodCount(event.target.value) > 0) setExcludeSentInPeriod(true);
-                      }}
-                    />
-                  </label>
-                </div>
-                {excludeLookback.from && (
-                  <p className="hint-text campaign-period-summary">
-                    الفترة النشطة: من {excludeLookback.from} إلى {excludeLookback.to} (حتى الآن).
-                  </p>
-                )}
-              </section>
 
-              <section className="campaign-exclude-stage-card" aria-labelledby="exclude-stage-2">
-                <div className="campaign-exclude-stage-head">
-                  <span className="campaign-exclude-stage-num">2</span>
-                  <div>
-                    <h4 id="exclude-stage-2">الاستبعاد حسب الحملات</h4>
-                    <p className="hint-text">
-                      تظهر فقط الحملات المتقاطعة مع الجمهور المتبقي بعد استبعاد الفترة — ومع نافذة الفترة إن وُجدت.
-                    </p>
+                <div className="cw-card">
+                  <div className="cw-card-h">
+                    <div>
+                      <h3>مصدر الجمهور</h3>
+                      <p>أضف الجمهور من أي مصدر. يمكن دمج أكثر من مصدر.</p>
+                    </div>
                   </div>
-                </div>
-                {(() => {
-                  const periodGroups = (preflight?.campaigns_in_period ?? []).filter(
-                    (item) => (item.audience_match_count ?? item.sent_count ?? 0) > 0
-                  );
-                  if (!preflight) {
-                    return (
-                      <p className="hint-text campaign-period-empty">
-                        افحص الجمهور أولاً لعرض الحملات المتقاطعة مع التحديد الحالي.
-                      </p>
-                    );
-                  }
-                  if (!periodGroups.length) {
-                    return (
-                      <p className="hint-text campaign-period-empty">
-                        لا توجد حملات تتقاطع مع هذا الجمهور (عملاء جدد أو لم يُرسل لهم من حملات سابقة).
-                      </p>
-                    );
-                  }
-                  const allSelected =
-                    periodGroups.length > 0 &&
-                    periodGroups.every((item) => excludeCampaignIds.includes(item.id));
-                  return (
-                    <div className="campaign-period-groups">
-                      <div className="campaign-period-groups-toolbar">
-                        <small className="hint-text">حملات تتقاطع مع الجمهور المحدد</small>
-                        <button
-                          type="button"
-                          className="secondary-button compact"
-                          onClick={() => {
-                            if (allSelected) {
-                              setExcludeCampaignIds([]);
-                              return;
-                            }
-                            setExcludeCampaignIds(periodGroups.map((item) => item.id));
-                            setExcludeSentInPeriod(true);
-                          }}
-                        >
-                          {allSelected ? "إلغاء تحديد الكل" : "تحديد كل الحملات"}
-                        </button>
+                  <div className="cw-card-b cw-row" style={{ gap: 14 }}>
+                    <div className="cw-sources">
+                      <div className={`cw-tile${manualSelectedCount > 0 ? " on" : ""}`}>
+                        <div className="cw-tile-top">
+                          <span className="cw-ico g"><CIcon name="users" /></span>
+                          <div>
+                            <b>جهات الاتصال</b>
+                            <small>اختر من الجدول بالبحث والفلاتر</small>
+                          </div>
+                        </div>
+                        <div className="cw-tile-actions">
+                          <span className="cw-badge g plain">{formatNumber(currentAudienceCount)} محدد</span>
+                        </div>
                       </div>
-                      <div className="admin-table-wrap campaign-exclude-table-wrap campaign-exclude-table-scroll">
-                        <table className="admin-erp-table campaign-exclude-table campaign-exclude-table-striped">
-                          <thead>
-                            <tr>
-                              <th className="contacts-col-check">
+
+                      <div className={`cw-tile${segmentSelectedCount > 0 ? " on" : ""}`}>
+                        <div className="cw-tile-top">
+                          <span className="cw-ico p"><CIcon name="layers" /></span>
+                          <div>
+                            <b>شريحة محفوظة</b>
+                            <small>دمج شريحة جاهزة أو استبدال الجمهور بها</small>
+                          </div>
+                        </div>
+                        {allSegments.length === 0 ? (
+                          <small>لا توجد شرائح محفوظة بعد.</small>
+                        ) : (
+                          <div className="cw-seg-list">
+                            {visibleSegments.map((segment, index) => {
+                              const count = segmentCountQueries[index]?.data;
+                              const on = selectedSegmentId === segment.id;
+                              return (
+                                <button
+                                  key={segment.id}
+                                  type="button"
+                                  className={`cw-seg-item${on ? " on" : ""}`}
+                                  onClick={() => setSelectedSegmentId(on ? "" : segment.id)}
+                                >
+                                  <span className={`cw-radio${on ? " on" : ""}`} />
+                                  <b>{segment.name}</b>
+                                  <span className="cnt">{typeof count === "number" ? formatNumber(count) : "…"}</span>
+                                </button>
+                              );
+                            })}
+                            {allSegments.length > 3 && (
+                              <button type="button" className="cw-link" style={{ fontSize: 12 }} onClick={() => setShowAllSegments((v) => !v)}>
+                                {showAllSegments ? "عرض أقل" : `عرض كل الشرائح (${formatNumber(allSegments.length)})`}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {selectedSegmentId && (
+                          <div className="cw-tile-actions">
+                            <button
+                              type="button"
+                              className="cw-btn cw-btn-sm cw-btn-soft"
+                              disabled={loadingSegmentAudience}
+                              onClick={() => void loadSegmentAudience("merge")}
+                            >
+                              {loadingSegmentAudience ? "جارٍ التحميل..." : "دمج الشريحة"}
+                            </button>
+                            <button
+                              type="button"
+                              className="cw-btn cw-btn-sm cw-btn-ghost"
+                              disabled={loadingSegmentAudience}
+                              onClick={() => void loadSegmentAudience("replace")}
+                            >
+                              استبدال الجمهور
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <form className={`cw-tile${excelSelectedCount > 0 ? " on" : ""}`} onSubmit={importAudience}>
+                        <div className="cw-tile-top">
+                          <span className="cw-ico b"><CIcon name="file" /></span>
+                          <div>
+                            <b>ملف Excel / CSV</b>
+                            <small>
+                              الأعمدة: <span className="ltr">name · phone · region</span>
+                            </small>
+                          </div>
+                        </div>
+                        <div className="cw-tile-actions">
+                          <label className={`cw-btn cw-btn-sm${!canImportExcel || importingAudience ? " is-disabled" : ""}`} aria-disabled={!canImportExcel || importingAudience}>
+                            <CIcon name="upload" size={15} />
+                            {importingAudience ? "جارٍ الرفع..." : "رفع ملف"}
+                            <input
+                              className="cw-file-input"
+                              name="file"
+                              type="file"
+                              accept=".xlsx,.xlsm,.csv,text/csv"
+                              disabled={!canImportExcel || importingAudience}
+                              onChange={(e) => {
+                                if (e.currentTarget.files?.length) e.currentTarget.form?.requestSubmit();
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="cw-btn cw-btn-sm cw-btn-ghost"
+                            onClick={() => void downloadContactsImportTemplate().catch(() => toastStore.getState().show("تعذر تحميل القالب.", "error"))}
+                          >
+                            <CIcon name="download" size={15} />
+                            قالب Excel
+                          </button>
+                        </div>
+                        {!canImportExcel && <small>اختر الفرع والقناة أولاً.</small>}
+                      </form>
+                    </div>
+
+                    {(excelAudienceIds.length > 0 || segmentAudienceIds.length > 0 || currentAudienceCount > 0) && (
+                      <div className="cw-merge" role="status">
+                        <span>
+                          الجمهور المدمج: Excel <b>{formatNumber(excelSelectedCount)}</b> · شريحة <b>{formatNumber(segmentSelectedCount)}</b> · يدوي{" "}
+                          <b>{formatNumber(manualSelectedCount)}</b> · الإجمالي <b>{formatNumber(currentAudienceCount)}</b>
+                        </span>
+                        <span className="spacer" />
+                        {excelAudienceIds.length > 0 && (
+                          <>
+                            <button type="button" className="cw-btn cw-btn-sm cw-btn-ghost" onClick={restoreExcelAudience}>إعادة دمج Excel</button>
+                            <button type="button" className="cw-btn cw-btn-sm cw-btn-ghost" onClick={clearExcelAudienceSource}>إزالة Excel</button>
+                          </>
+                        )}
+                        {segmentAudienceIds.length > 0 && (
+                          <button type="button" className="cw-btn cw-btn-sm cw-btn-ghost" onClick={clearSegmentAudienceSource}>إزالة الشريحة</button>
+                        )}
+                      </div>
+                    )}
+                    {hiddenSelectedCount > 0 && (
+                      <p className="cw-hint warn" role="alert">
+                        <CIcon name="alert" size={14} />
+                        {formatNumber(hiddenSelectedCount)} عميل محدّد من قناة أخرى — تم استبعادهم تلقائياً من الإرسال.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="cw-card cw-card-clip">
+                  <div className="cw-card-h pad">
+                    <div>
+                      <h3>جهات الاتصال</h3>
+                      <p>
+                        يُعرض حتى {formatNumber(CAMPAIGN_AUDIENCE_LIMIT)} عميل. للجمهور الأكبر ادمج ملف Excel أو شريحة.
+                      </p>
+                    </div>
+                    <div className="cw-seg">
+                      <button type="button" className={showSelectedOnly ? "" : "on"} onClick={() => setShowSelectedOnly(false)}>
+                        الكل ({formatNumber(contacts.data?.length ?? 0)})
+                      </button>
+                      <button type="button" className={showSelectedOnly ? "on" : ""} onClick={() => setShowSelectedOnly(true)}>
+                        المحدد فقط ({formatNumber(currentAudienceCount)})
+                      </button>
+                    </div>
+                  </div>
+                  <div className="cw-toolbar">
+                    <label className="cw-search">
+                      <CIcon name="search" size={17} />
+                      <input
+                        value={contactSearch}
+                        onChange={(e) => {
+                          setContactSearch(e.target.value);
+                          setAudiencePage(1);
+                        }}
+                        placeholder="اسم، رقم، منطقة، تصنيف…"
+                      />
+                    </label>
+                    <select
+                      className="cw-select"
+                      value={audienceSegmentFilterId}
+                      onChange={(e) => {
+                        setAudienceSegmentFilterId(e.target.value);
+                        setAudiencePage(1);
+                      }}
+                      aria-label="تصفية بالشريحة"
+                    >
+                      <option value="">كل الشرائح</option>
+                      {allSegments.map((item) => (
+                        <option key={item.id} value={item.id}>{item.name}</option>
+                      ))}
+                    </select>
+                    <SearchableMultiFilter
+                      compact
+                      label="الفرع"
+                      allLabel="كل الأفرع"
+                      values={audienceOrganizationIds}
+                      options={(organizations.data ?? []).map((org) => ({ value: org.id, label: org.name }))}
+                      onChange={setAudienceOrganizationIds}
+                    />
+                    <SearchableMultiFilter
+                      compact
+                      label="القناة"
+                      allLabel="كل القنوات"
+                      values={audienceChannelIds}
+                      options={orgChannels.map((channel) => ({ value: channel.id, label: channel.name }))}
+                      onChange={setAudienceChannelIds}
+                    />
+                  </div>
+                  <div className="cw-selbar">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={(e) => {
+                        const ids = filteredContacts.map((c) => c.id);
+                        if (e.target.checked) setSelectedContacts((current) => mergeContactIds(current, ids));
+                        else {
+                          const visible = new Set(ids);
+                          setSelectedContacts((current) => current.filter((id) => !visible.has(id)));
+                        }
+                      }}
+                      aria-label="تحديد الكل الظاهر"
+                    />
+                    <span>
+                      تم تحديد <b>{formatNumber(visibleSelectedCount)}</b> من {formatNumber(filteredContacts.length)} ظاهر
+                    </span>
+                    <span className="spacer" />
+                    <button
+                      type="button"
+                      className="cw-btn cw-btn-sm"
+                      onClick={() => {
+                        const ids = filteredContacts.map((c) => c.id);
+                        setSelectedContacts((current) => {
+                          const base = selectedAccountChannelId
+                            ? current.filter((id) => contactById.get(id)?.channel_id === selectedAccountChannelId)
+                            : current;
+                          return mergeContactIds(base, ids);
+                        });
+                      }}
+                    >
+                      تحديد كل الظاهر ({formatNumber(filteredContacts.length)})
+                    </button>
+                    <button
+                      type="button"
+                      className="cw-btn cw-btn-sm cw-btn-ghost"
+                      onClick={() => {
+                        const visible = new Set(filteredContacts.map((c) => c.id));
+                        setSelectedContacts((current) => current.filter((id) => !visible.has(id)));
+                      }}
+                    >
+                      إلغاء تحديد الظاهر
+                    </button>
+                    <button type="button" className="cw-btn cw-btn-sm cw-btn-ghost" onClick={clearAllAudience}>
+                      إلغاء الكل
+                    </button>
+                  </div>
+                  <div className="cw-table-wrap">
+                    <table className="cw-table contacts-erp-table-filter-headers">
+                      <thead>
+                        <tr>
+                          <th className="contacts-col-check" />
+                          <th>الاسم</th>
+                          <th>الهاتف</th>
+                          <th className="contacts-th-filter">
+                            <SearchableMultiFilter
+                              variant="header"
+                              label="الجنس"
+                              allLabel="كل الأجناس"
+                              values={audienceGenders}
+                              options={[
+                                { value: "male", label: "ذكر" },
+                                { value: "female", label: "أنثى" },
+                                { value: "unknown", label: "غير محدد" }
+                              ]}
+                              onChange={setAudienceGenders}
+                            />
+                          </th>
+                          <th className="contacts-th-filter">
+                            <SearchableMultiFilter
+                              variant="header"
+                              label="المنطقة"
+                              allLabel="كل المناطق"
+                              values={audienceRegions}
+                              options={availableRegions.map((regionName) => {
+                                const count = regionCountByName.get(regionName) ?? 0;
+                                return {
+                                  value: regionName,
+                                  label: count > 0 ? `${regionName} (${count.toLocaleString("ar")})` : regionName
+                                };
+                              })}
+                              onChange={setAudienceRegions}
+                            />
+                          </th>
+                          <th className="contacts-th-filter">
+                            <SearchableMultiFilter
+                              variant="header"
+                              label="التصنيف"
+                              allLabel="كل التصنيفات"
+                              values={audienceTagIds}
+                              options={organizationTags.map((tag) => ({ value: tag.id, label: tag.name }))}
+                              onChange={setAudienceTagIds}
+                            />
+                          </th>
+                          <th className="contacts-th-filter">
+                            <SearchableMultiFilter
+                              variant="header"
+                              label="الاهتمامات"
+                              allLabel="كل الاهتمامات"
+                              values={audienceInterestIds}
+                              options={(interests.data ?? []).map((interest) => ({ value: interest.id, label: interest.label }))}
+                              onChange={setAudienceInterestIds}
+                            />
+                          </th>
+                          <th className="contacts-th-filter">
+                            <SearchableMultiFilter
+                              variant="header"
+                              label="حالة واتساب"
+                              allLabel="كل الحالات"
+                              values={audienceWhatsappStatuses}
+                              options={Object.entries(WHATSAPP_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+                              onChange={setAudienceWhatsappStatuses}
+                            />
+                          </th>
+                          <th className="contacts-th-filter">
+                            <SearchableMultiFilter
+                              variant="header"
+                              label="المرحلة"
+                              allLabel="كل المراحل"
+                              values={audienceLifecycleStages}
+                              options={Object.entries(LIFECYCLE_LABELS).map(([value, label]) => ({ value, label }))}
+                              onChange={setAudienceLifecycleStages}
+                            />
+                          </th>
+                          <th className="contacts-th-filter">
+                            <ExcelDateMultiFilter
+                              variant="header"
+                              label="آخر حملة"
+                              allLabel="كل التواريخ"
+                              dates={lastCampaignDates}
+                              values={audienceLastCampaignDates}
+                              onChange={setAudienceLastCampaignDates}
+                            />
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {contacts.isLoading && (
+                          <tr>
+                            <td colSpan={10} className="cw-empty">جارٍ تحميل جهات الاتصال…</td>
+                          </tr>
+                        )}
+                        {!contacts.isLoading && audiencePageRows.length === 0 && (
+                          <tr>
+                            <td colSpan={10} className="cw-empty">
+                              {organizationId ? "لا يوجد عملاء مطابقون للفلاتر الحالية." : "اختر الفرع لعرض جهات الاتصال."}
+                            </td>
+                          </tr>
+                        )}
+                        {audiencePageRows.map((item) => {
+                          const checked = selectedContactIdSet.has(item.id);
+                          return (
+                            <tr key={item.id} className={checked ? "sel" : undefined}>
+                              <td className="contacts-col-check">
                                 <input
                                   type="checkbox"
-                                  checked={allSelected}
-                                  onChange={(event) => {
-                                    if (event.target.checked) {
-                                      setExcludeCampaignIds(periodGroups.map((item) => item.id));
-                                      setExcludeSentInPeriod(true);
-                                    } else {
-                                      setExcludeCampaignIds([]);
-                                    }
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    setSelectedContacts((current) => {
+                                      const scoped = selectedAccountChannelId
+                                        ? current.filter((id) => contactById.get(id)?.channel_id === selectedAccountChannelId)
+                                        : current;
+                                      return e.target.checked
+                                        ? mergeContactIds(scoped, [item.id])
+                                        : scoped.filter((id) => id !== item.id);
+                                    });
                                   }}
-                                  aria-label="تحديد كل الحملات"
+                                  aria-label={`تحديد ${item.display_name || item.external_address}`}
                                 />
-                              </th>
-                              <th>اسم الحملة</th>
-                              <th>التاريخ</th>
-                              <th>من الجمهور</th>
-                              <th>المستلمون</th>
+                              </td>
+                              <td><b style={{ fontWeight: 600 }}>{item.display_name || "—"}</b></td>
+                              <td><span className="ltr">{item.external_address}</span></td>
+                              <td>{formatGenderLabel(item.gender)}</td>
+                              <td>{item.region || "—"}</td>
+                              <td>
+                                {(item.tag_labels ?? []).length > 0 ? (
+                                  <div className="contacts-tags-cell">
+                                    {(item.tag_labels ?? []).map((label) => {
+                                      const colors = tagChipColor(label);
+                                      return (
+                                        <span
+                                          key={`${item.id}-tag-${label}`}
+                                          className="contacts-tag-chip contacts-tag-chip-active"
+                                          style={{ background: colors.bg, color: colors.text, borderColor: colors.border }}
+                                        >
+                                          {label}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                              <td>
+                                {(item.interest_labels ?? []).length > 0 ? (
+                                  <div className="contacts-tags-cell">
+                                    {(item.interest_labels ?? []).map((label) => (
+                                      <span key={`${item.id}-interest-${label}`} className="contacts-tag-chip contacts-interest-chip contacts-tag-chip-active">
+                                        {label}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                              <td>
+                                <span className={`contacts-wa-status contacts-wa-status-${whatsappStatusTone(item.whatsapp_status)}`}>
+                                  {formatWhatsAppStatus(item)}
+                                </span>
+                              </td>
+                              <td>{formatLifecycleStage(item.lifecycle_stage)}</td>
+                              <td>{item.last_campaign_at ? formatContactDate(item.last_campaign_at) : "—"}</td>
                             </tr>
-                          </thead>
-                          <tbody>
-                            {periodGroups.map((item) => {
-                              const checked = excludeCampaignIds.includes(item.id);
-                              const when = item.last_sent_at || item.started_at;
-                              const labelDate = when
-                                ? new Date(when).toLocaleDateString("ar-KW", {
-                                    year: "numeric",
-                                    month: "short",
-                                    day: "numeric"
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="cw-pager">
+                    <span>
+                      {filteredContacts.length
+                        ? `${formatNumber((currentAudiencePage - 1) * AUDIENCE_PAGE_SIZE + 1)}–${formatNumber(
+                            Math.min(currentAudiencePage * AUDIENCE_PAGE_SIZE, filteredContacts.length)
+                          )} من ${formatNumber(filteredContacts.length)}`
+                        : "0"}
+                    </span>
+                    {audiencePageCount > 1 && (
+                      <div className="cw-pages">
+                        {pageWindow(currentAudiencePage, audiencePageCount).map((page, index) =>
+                          page === "gap" ? (
+                            <span key={`gap-${index}`}>…</span>
+                          ) : (
+                            <button
+                              key={page}
+                              type="button"
+                              className={page === currentAudiencePage ? "on" : ""}
+                              onClick={() => setAudiencePage(page)}
+                            >
+                              {formatNumber(page)}
+                            </button>
+                          )
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <aside className="cw-rail">{renderSummaryCard()}</aside>
+            </div>
+          )}
+
+          {createStep === 2 && (
+            <div className="cw-grid wide-rail">
+              <div className="cw-stack">
+                <div className="cw-card">
+                  <div className="cw-card-h">
+                    <div>
+                      <h3>رقم الإرسال</h3>
+                      <p>حساب واتساب الذي ستُرسل منه الحملة. القوالب أدناه تتبع هذا الحساب.</p>
+                    </div>
+                  </div>
+                  <div className="cw-card-b cw-row cw-narrow">
+                    <label className="cw-field">
+                      حساب WhatsApp
+                      <select
+                        value={accountId}
+                        onChange={(e) => {
+                          const nextAccountId = e.target.value;
+                          setAccountId(nextAccountId);
+                          const account = (accounts.data ?? []).find((item) => item.id === nextAccountId);
+                          if (account?.channel_id) setChannelId(account.channel_id);
+                          setTemplateId("");
+                          setCampaignMediaOverride(null);
+                          setPreflight(null);
+                        }}
+                      >
+                        <option value="">اختر الحساب</option>
+                        {(accounts.data ?? []).map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.channel_name ? `${item.channel_name} · ` : ""}
+                            {item.verified_name || item.display_phone_number}
+                            {item.verified_name ? ` · ${item.display_phone_number}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="cw-card cw-card-clip">
+                  <div className="cw-card-h pad">
+                    <div>
+                      <h3>القالب المعتمد</h3>
+                      <p>تظهر القوالب المعتمدة من Meta لهذا الحساب فقط.</p>
+                    </div>
+                    <Link to="/templates" className="cw-link">
+                      <CIcon name="refresh" size={14} />
+                      مزامنة من Meta
+                    </Link>
+                  </div>
+                  <div className="cw-toolbar">
+                    <label className="cw-search">
+                      <CIcon name="search" size={17} />
+                      <input value={templateSearch} onChange={(e) => setTemplateSearch(e.target.value)} placeholder="ابحث باسم القالب أو نصه…" />
+                    </label>
+                    <select className="cw-select" value={templateCategory} onChange={(e) => setTemplateCategory(e.target.value)} aria-label="الفئة">
+                      <option value="">كل الفئات</option>
+                      {templateCategories.map((item) => (
+                        <option key={item} value={item}>{TEMPLATE_CATEGORY_LABELS[item] ?? item}</option>
+                      ))}
+                    </select>
+                    <select className="cw-select" value={templateLanguage} onChange={(e) => setTemplateLanguage(e.target.value)} aria-label="اللغة">
+                      <option value="">كل اللغات</option>
+                      {templateLanguages.map((item) => (
+                        <option key={item} value={item}>{item}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="cw-card-b cw-tpl-list">
+                    {!accountId && <p className="cw-hint">اختر حساب WhatsApp أولاً لعرض قوالبه.</p>}
+                    {accountId && accountTemplates.length === 0 && (
+                      <p className="cw-hint warn">
+                        <CIcon name="alert" size={14} />
+                        <span>
+                          لا توجد قوالب معتمدة لهذا الحساب. افتح <Link to="/templates">صفحة القوالب</Link> ← «مزامنة من Meta» ← اختر نفس الحساب.
+                        </span>
+                      </p>
+                    )}
+                    {accountId && accountTemplates.length > 0 && filteredTemplates.length === 0 && (
+                      <p className="cw-hint">لا توجد قوالب مطابقة للبحث.</p>
+                    )}
+                    {filteredTemplates.map((item) => {
+                      const on = item.id === templateId;
+                      const category = (item.category ?? "").toLowerCase();
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`cw-tpl${on ? " on" : ""}`}
+                          onClick={() => {
+                            setTemplateId(item.id);
+                            if (!on) setCampaignMediaOverride(null);
+                          }}
+                        >
+                          <span className={`cw-radio${on ? " on" : ""}`} />
+                          <span style={{ minWidth: 0 }}>
+                            <b>{item.name}</b>
+                            <small>{item.body_text || "—"}</small>
+                          </span>
+                          <span className="cw-tpl-tags">
+                            {category && <span className="cw-badge s plain">{TEMPLATE_CATEGORY_LABELS[category] ?? category}</span>}
+                            {item.language && <span className="cw-badge s plain">{item.language}</span>}
+                            <span className="cw-badge g">معتمد</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {templateHeader && (
+                  <div className="cw-card">
+                    <div className="cw-card-h">
+                      <div>
+                        <h3>{HEADER_FORMAT_LABELS[templateHeader.format]} رأس القالب</h3>
+                        <p>
+                          {templateHeader.mediaUrl
+                            ? "اختياري: استبدل وسائط الرأس لهذه الحملة فقط، برفع ملف أو من الكتالوج."
+                            : "القالب يتطلب وسائط في الرأس — اختر من الكتالوج أو ارفع ملفاً."}
+                        </p>
+                      </div>
+                      {templateHeader.format === "IMAGE" && catalogImages.length > 0 && (
+                        <div className="cw-seg">
+                          <button type="button" className={mediaSource === "catalog" ? "on" : ""} onClick={() => setMediaSource("catalog")}>من الكتالوج</button>
+                          <button type="button" className={mediaSource === "upload" ? "on" : ""} onClick={() => setMediaSource("upload")}>رفع ملف</button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="cw-card-b cw-row">
+                      <div className="cw-media-pick">
+                        {templateHeader.mediaUrl && (
+                          <button
+                            type="button"
+                            className={!campaignMediaOverride ? "on" : ""}
+                            style={templateHeader.format === "IMAGE" ? { backgroundImage: `url("${templateHeader.mediaUrl}")` } : undefined}
+                            onClick={() => setCampaignMediaOverride(null)}
+                          >
+                            {templateHeader.format !== "IMAGE" && <CIcon name="file" size={22} />}
+                            <span className="cap">وسائط القالب</span>
+                          </button>
+                        )}
+                        {templateHeader.format === "IMAGE" && mediaSource === "catalog" && catalogImages.length > 0
+                          ? catalogImages.map((product) => (
+                              <button
+                                key={product.id}
+                                type="button"
+                                title={product.name}
+                                className={campaignMediaOverride?.id === product.id ? "on" : ""}
+                                style={{ backgroundImage: `url("${product.image_url}")` }}
+                                onClick={() =>
+                                  setCampaignMediaOverride({
+                                    id: product.id,
+                                    filename: `${product.name}.jpg`,
+                                    content_type: "image/jpeg",
+                                    size_bytes: 0,
+                                    object_key: product.id,
+                                    public_url: product.image_url as string
                                   })
-                                : "—";
-                              const audienceMatch = item.audience_match_count ?? 0;
-                              return (
-                                <tr key={item.id} className={checked ? "contacts-row-selected" : undefined}>
-                                  <td className="contacts-col-check">
+                                }
+                              >
+                                <span className="cap">{product.name}</span>
+                              </button>
+                            ))
+                          : null}
+                        <label className="up">
+                          <CIcon name="upload" size={20} />
+                          {uploadingCampaignMedia ? "جارٍ الرفع…" : "رفع ملف"}
+                          <input
+                            className="cw-file-input"
+                            type="file"
+                            accept={HEADER_MEDIA_ACCEPT}
+                            onChange={(e) => void onCampaignMediaChange(e)}
+                            disabled={uploadingCampaignMedia}
+                          />
+                        </label>
+                      </div>
+                      {campaignMediaOverride && (
+                        <p className="cw-hint">
+                          <CIcon name="check" size={14} />
+                          الملف المختار: {campaignMediaOverride.filename}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <aside className="cw-rail">
+                <div className="cw-card cw-preview">
+                  <div className="cw-card-h">
+                    <div>
+                      <h3>معاينة الرسالة</h3>
+                      <p>كما ستظهر للعميل في واتساب</p>
+                    </div>
+                  </div>
+                  <div className="cw-card-b">
+                    {templatePreview ?? <p className="cw-hint">اختر قالباً لعرض المعاينة.</p>}
+                    <p className="cw-hint" style={{ marginTop: 10 }}>
+                      <CIcon name="info" size={14} />
+                      الأزرار والروابط تأتي من القالب المعتمد نفسه.
+                    </p>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          )}
+
+          {createStep === 3 && (
+            <div className="cw-grid">
+              <div className="cw-stack">
+                <div className="cw-card cw-card-clip">
+                  <div className="cw-card-h pad">
+                    <div>
+                      <h3>تفصيل الجمهور المستهدف</h3>
+                      <p>من الجمهور المختار إلى العدد الذي سيُرسل له فعلاً.</p>
+                    </div>
+                  </div>
+                  <div className="cw-bd-row base">
+                    <span className="cw-bd-op">=</span>
+                    <div><b>الجمهور المختار</b><small>جهات الاتصال المحددة في الخطوة الأولى</small></div>
+                    <strong>{formatNumber(baseAudienceCount)}</strong>
+                    <div className="cw-bar"><i style={{ width: baseAudienceCount ? "100%" : "0%" }} /></div>
+                  </div>
+                  <div className="cw-bd-row">
+                    <span className="cw-bd-op">−</span>
+                    <div>
+                      <b>أُرسل لهم خلال الفترة</b>
+                      <small>{excludeLookback.from ? `من ${excludeLookback.from} إلى ${excludeLookback.to}` : "لم تُحدد فترة"}</small>
+                    </div>
+                    <strong>{formatNumber(periodRemovedCount)}</strong>
+                    <div className="cw-bar"><i className="neg" style={{ width: `${pct(periodRemovedCount)}%` }} /></div>
+                  </div>
+                  <div className="cw-bd-row">
+                    <span className="cw-bd-op">−</span>
+                    <div>
+                      <b>ضمن الحملات المستبعدة</b>
+                      <small>{excludeCampaignIds.length ? `${formatNumber(excludeCampaignIds.length)} حملة محددة أدناه` : "لم تُحدد حملات"}</small>
+                    </div>
+                    <strong>{formatNumber(campaignRemovedCount)}</strong>
+                    <div className="cw-bar"><i className="neg" style={{ width: `${pct(campaignRemovedCount)}%` }} /></div>
+                  </div>
+                  <div className="cw-bd-row">
+                    <span className="cw-bd-op">−</span>
+                    <div>
+                      <b>مستبعدون بعد فحص Meta</b>
+                      <small>{preflight ? metaRemovedDetail || "لا يوجد" : "بانتظار الفحص"}</small>
+                    </div>
+                    <strong>{formatNumber(metaRemovedCount)}</strong>
+                    <div className="cw-bar"><i className="neg" style={{ width: `${pct(metaRemovedCount)}%` }} /></div>
+                  </div>
+                  <div className="cw-bd-row total">
+                    <span className="cw-bd-op"><CIcon name="check" size={15} /></span>
+                    <div><b>المستلمون المستهدفون</b><small>{formatNumber(pct(sendableAudienceCount))}% من الجمهور المختار</small></div>
+                    <strong>{formatNumber(sendableAudienceCount)}</strong>
+                    <div className="cw-bar"><i style={{ width: `${pct(sendableAudienceCount)}%` }} /></div>
+                  </div>
+                  <div className="cw-sentence">
+                    <CIcon name="send" size={17} />
+                    <span>
+                      سيتم إرسال <b>{formatNumber(sendableAudienceCount)} رسالة</b> إلى <b>{formatNumber(sendableAudienceCount)} مستلماً</b> — رسالة قالب واحدة لكل مستلم.
+                    </span>
+                  </div>
+                </div>
+
+                {coldInAudience > 0 && (
+                  <div className="cw-notice a" role="status">
+                    <CIcon name="alert" size={17} />
+                    <div>
+                      <b>{formatNumber(coldInAudience)} مستلماً لم يسبق لهم التفاعل مع هذا الرقم</b>
+                      ستكون هذه أول رسالة يستلمونها منه. تأكد أنهم يتوقعون رسائلك، فكثرة البلاغات تضر بجودة الرقم.
+                    </div>
+                  </div>
+                )}
+
+                <div className="cw-card">
+                  <div className="cw-card-b" style={{ paddingTop: 18 }}>
+                    <div className="cw-stage">
+                      <span className={`cw-stage-dot${excludeLookback.from ? "" : " wait"}`}>
+                        {excludeLookback.from ? <CIcon name="check" size={15} /> : 1}
+                      </span>
+                      <div>
+                        <div className="cw-stage-h">
+                          <div>
+                            <b>الاستبعاد حسب الفترة</b>
+                            <p>استبعد من أُرسل لهم خلال المدة الماضية إن كانوا ضمن الجمهور المختار.</p>
+                          </div>
+                          {periodRemovedCount > 0 && <span className="cw-badge r plain">−{formatNumber(periodRemovedCount)}</span>}
+                        </div>
+                        <div className="cw-period">
+                          {([
+                            ["يوم", excludePeriodDays, setExcludePeriodDays],
+                            ["شهر", excludePeriodMonths, setExcludePeriodMonths],
+                            ["سنة", excludePeriodYears, setExcludePeriodYears]
+                          ] as const).map(([label, value, setter]) => (
+                            <label key={label} className="cw-field">
+                              {label}
+                              <input
+                                type="number"
+                                min={0}
+                                inputMode="numeric"
+                                placeholder="0"
+                                value={value}
+                                onChange={(event) => {
+                                  setter(event.target.value);
+                                  if (parsePeriodCount(event.target.value) > 0) setExcludeSentInPeriod(true);
+                                }}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="cw-stage">
+                      <span className={`cw-stage-dot${excludeCampaignIds.length ? "" : " wait"}`}>
+                        {excludeCampaignIds.length ? <CIcon name="check" size={15} /> : 2}
+                      </span>
+                      <div>
+                        <div className="cw-stage-h">
+                          <div>
+                            <b>الاستبعاد حسب الحملات</b>
+                            <p>الحملات التي تتقاطع مع جمهورك الحالي. فعّل ما تريد استبعاد جمهوره.</p>
+                          </div>
+                          {campaignRemovedCount > 0 && <span className="cw-badge r plain">−{formatNumber(campaignRemovedCount)}</span>}
+                        </div>
+                        {(() => {
+                          const periodGroups = (preflight?.campaigns_in_period ?? []).filter(
+                            (item) => (item.audience_match_count ?? item.sent_count ?? 0) > 0
+                          );
+                          if (!preflight) {
+                            return <p className="cw-hint" style={{ marginTop: 10 }}>افحص الجمهور أولاً لعرض الحملات المتقاطعة مع التحديد الحالي.</p>;
+                          }
+                          if (!periodGroups.length) {
+                            return <p className="cw-hint" style={{ marginTop: 10 }}>لا توجد حملات تتقاطع مع هذا الجمهور.</p>;
+                          }
+                          const allSelected = periodGroups.every((item) => excludeCampaignIds.includes(item.id));
+                          return (
+                            <div className="cw-camp-list">
+                              <div className="cw-camp-tools">
+                                <small className="cw-muted">{formatNumber(periodGroups.length)} حملة تتقاطع مع الجمهور</small>
+                                <button
+                                  type="button"
+                                  className="cw-link"
+                                  onClick={() => {
+                                    if (allSelected) {
+                                      setExcludeCampaignIds([]);
+                                      return;
+                                    }
+                                    setExcludeCampaignIds(periodGroups.map((item) => item.id));
+                                    setExcludeSentInPeriod(true);
+                                  }}
+                                >
+                                  {allSelected ? "إلغاء تحديد الكل" : "تحديد كل الحملات"}
+                                </button>
+                              </div>
+                              <div className="cw-camp-rows">
+                              {periodGroups.map((item) => {
+                                const checked = excludeCampaignIds.includes(item.id);
+                                const tone = STATUS_META[item.status]?.tone ?? "gray";
+                                const badgeTone = tone === "green" ? "g" : tone === "red" ? "r" : tone === "amber" || tone === "orange" ? "a" : tone === "blue" ? "b" : "s";
+                                return (
+                                  <label key={item.id} className={`cw-camp-row${checked ? " on" : ""}`}>
                                     <input
                                       type="checkbox"
                                       checked={checked}
                                       onChange={() => {
                                         if (!checked) setExcludeSentInPeriod(true);
                                         setExcludeCampaignIds((current) =>
-                                          checked
-                                            ? current.filter((id) => id !== item.id)
-                                            : [...current, item.id]
+                                          checked ? current.filter((id) => id !== item.id) : [...current, item.id]
                                         );
                                       }}
                                       aria-label={`استبعاد ${item.name}`}
                                     />
-                                  </td>
-                                  <td>
-                                    <strong>{item.name}</strong>
-                                  </td>
-                                  <td>{labelDate}</td>
-                                  <td>
-                                    <strong className="campaign-audience-match-count">
-                                      {audienceMatch.toLocaleString("ar")}
-                                    </strong>
-                                  </td>
-                                  <td>{item.sent_count.toLocaleString("ar")}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </section>
-
-              <section className="campaign-exclude-stage-card" aria-labelledby="exclude-stage-3">
-                <div className="campaign-exclude-stage-head">
-                  <span className="campaign-exclude-stage-num">3</span>
-                  <div>
-                    <h4 id="exclude-stage-3">فحص الجمهور عبر Meta</h4>
-                    <p className="hint-text">افحص مراراً بعد تعديل الاستبعادات — النتيجة مرتبطة بحساب WhatsApp وجودة الأرقام.</p>
-                  </div>
-                </div>
-                <div className="campaign-preflight-actions">
-                  <button
-                    type="button"
-                    className="whatsapp-button"
-                    disabled={preflightBusy || !templateId || !channelScopedSelectedContacts.length}
-                    onClick={() => void runAudiencePreflight()}
-                  >
-                    {preflightBusy ? "جاري فحص الجمهور…" : "فحص الجمهور"}
-                  </button>
-                  <p className="hint-text">
-                    الجمهور الحالي بعد الاستبعادات:{" "}
-                    {(preflight?.selected_after_isolation ?? channelScopedSelectedContacts.length).toLocaleString("ar")}
-                    {typeof preflight?.sent_in_period === "number" && preflight.sent_in_period > 0
-                      ? ` · استُبعد بالفترة ${preflight.sent_in_period.toLocaleString("ar")}`
-                      : ""}
-                  </p>
-                </div>
-                {preflight && (
-                  <div className="campaign-preflight-panel campaign-preflight-panel-brand">
-                    <div className="campaign-preflight-meta">
-                      {preflight.quality_rating && (
-                        <span>جودة الحساب: <strong>{preflight.quality_rating}</strong></span>
-                      )}
-                      <span>{preflight.messaging_tier_hint}</span>
-                    </div>
-                    <div className="campaign-preflight-stats campaign-preflight-stats-brand">
-                      <div>
-                        <strong>
-                          {(preflight.selected_after_isolation ?? preflight.total).toLocaleString("ar")}
-                        </strong>
-                        <span>إجمالي بعد الاستبعاد</span>
-                      </div>
-                      <div><strong>{preflight.eligible_recipients ?? preflight.marketing_opt_in ?? preflight.total}</strong><span>مؤهل للإرسال</span></div>
-                      <div><strong>{preflight.reachable ?? 0}</strong><span>قابل للوصول</span></div>
-                      <div><strong>{preflight.unreachable ?? 0}</strong><span>غير قابل</span></div>
-                      <div><strong>{preflight.invalid_phone ?? 0}</strong><span>رقم غير صالح</span></div>
-                      <div><strong>{preflight.risky ?? 0}</strong><span>محفوف بالمخاطر</span></div>
-                      <div><strong>{preflight.marketing_opt_out ?? 0}</strong><span>عدم الإزعاج</span></div>
-                      <div><strong>{preflight.cold_audience ?? preflight.never_messaged}</strong><span>بدون تفاعل</span></div>
-                      <div><strong>{preflight.previously_sent ?? 0}</strong><span>سبق إرسالهم</span></div>
-                      <div><strong>{preflight.sent_in_period ?? 0}</strong><span>أُرسل لهم في الفترة</span></div>
-                    </div>
-                    {autoDndApplied && autoDndExcludedCount > 0 && (
-                      <p className="campaign-exclude-dnd-applied" role="status">
-                        تم استبعاد {autoDndExcludedCount.toLocaleString("ar")} بسبب عدم الإزعاج تلقائياً.
-                      </p>
-                    )}
-                    {preflight.warnings.slice(0, 4).map((warning) => (
-                      <p key={warning} className="campaign-warning">⚠ {warning}</p>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              {preflight && (
-                <section className="campaign-exclude-stage-card" aria-labelledby="exclude-stage-4">
-                  <div className="campaign-exclude-stage-head">
-                    <span className="campaign-exclude-stage-num">4</span>
-                    <div>
-                      <h4 id="exclude-stage-4">الاستبعاد بعد الفحص</h4>
-                      <p className="hint-text">اضغط لاستبعاد الفئات من الجمهور — يظهر العدد الصحيح مباشرة.</p>
-                    </div>
-                  </div>
-                  <div className="campaign-preflight-trim-actions campaign-postcheck-actions">
-                    <button
-                      type="button"
-                      className="secondary-button compact"
-                      disabled={!(preflight.invalid_phone_contact_ids?.length)}
-                      onClick={() => {
-                        removeContactsFromSelection(
-                          (preflight.invalid_phone_contact_ids ?? []).filter((id) =>
-                            channelScopedSelectedContacts.includes(id)
-                          ),
-                          "رقم غير صالح"
-                        );
-                        setExcludeUnreachable(true);
-                      }}
-                    >
-                      استبعد رقم غير صالح ({preflight.invalid_phone ?? 0})
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button compact"
-                      disabled={!(preflight.unreachable_contact_ids?.length)}
-                      onClick={() => {
-                        removeContactsFromSelection(
-                          (preflight.unreachable_contact_ids ?? []).filter((id) =>
-                            channelScopedSelectedContacts.includes(id)
-                          ),
-                          "غير قابل للوصول"
-                        );
-                        setExcludeUnreachable(true);
-                      }}
-                    >
-                      استبعد غير قابل للوصول ({preflight.unreachable ?? 0})
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button compact"
-                      disabled={!(preflight.risky_contact_ids?.length)}
-                      onClick={() => {
-                        removeContactsFromSelection(
-                          (preflight.risky_contact_ids ?? []).filter((id) =>
-                            channelScopedSelectedContacts.includes(id)
-                          ),
-                          "محفوف بالمخاطر"
-                        );
-                        setExcludeRisky(true);
-                      }}
-                    >
-                      استبعد محفوف بالمخاطر ({preflight.risky ?? 0})
-                    </button>
-                    <button
-                      type="button"
-                      className={
-                        autoDndApplied
-                          ? "secondary-button compact campaign-exclude-btn-applied"
-                          : "secondary-button compact"
-                      }
-                      disabled={
-                        autoDndApplied
-                          ? true
-                          : !(preflight.marketing_opt_out_contact_ids?.length)
-                      }
-                      aria-pressed={autoDndApplied}
-                      onClick={() => {
-                        const ids = (preflight.marketing_opt_out_contact_ids ?? []).filter((id) =>
-                          channelScopedSelectedContacts.includes(id)
-                        );
-                        removeContactsFromSelection(ids, "عدم الإزعاج");
-                        setAutoDndApplied(true);
-                        setAutoDndExcludedCount(ids.length || autoDndExcludedCount);
-                      }}
-                    >
-                      استبعد عدم الإزعاج ({(autoDndApplied ? autoDndExcludedCount : preflight.marketing_opt_out) ?? 0})
-                      {autoDndApplied ? " ✓" : ""}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button compact"
-                      disabled={!(preflight.cold_audience_contact_ids?.length)}
-                      onClick={() =>
-                        removeContactsFromSelection(
-                          (preflight.cold_audience_contact_ids ?? []).filter((id) =>
-                            channelScopedSelectedContacts.includes(id)
-                          ),
-                          "بدون تفاعل"
-                        )
-                      }
-                    >
-                      استبعد بدون تفاعل ({preflight.cold_audience ?? 0})
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button compact"
-                      disabled={!(preflight.previously_sent_contact_ids?.length)}
-                      onClick={() => {
-                        removeContactsFromSelection(
-                          (preflight.previously_sent_contact_ids ?? []).filter((id) =>
-                            channelScopedSelectedContacts.includes(id)
-                          ),
-                          "سبق إرسالهم"
-                        );
-                        setOnlyNeverSent(true);
-                      }}
-                    >
-                      استبعد سبق إرسالهم ({preflight.previously_sent ?? 0})
-                    </button>
-                    {Boolean(preflight.sent_in_period_contact_ids?.length) && (
-                      <button
-                        type="button"
-                        className="secondary-button compact"
-                        onClick={() => {
-                          removeContactsFromSelection(
-                            (preflight.sent_in_period_contact_ids ?? []).filter((id) =>
-                              channelScopedSelectedContacts.includes(id)
-                            ),
-                            "أُرسل لهم في الفترة"
+                                    <b>{item.name}</b>
+                                    <span className={`cw-badge ${badgeTone} cw-hide-sm`}>{statusLabel(item.status)}</span>
+                                    <span className="cw-muted cw-hide-sm">{formatDate(item.last_sent_at || item.started_at)}</span>
+                                    <span className="cw-muted">{formatNumber(item.audience_match_count ?? 0)} متقاطع</span>
+                                  </label>
+                                );
+                              })}
+                              </div>
+                            </div>
                           );
-                          setExcludeSentInPeriod(true);
-                        }}
-                      >
-                        استبعد أُرسل لهم في الفترة ({preflight.sent_in_period ?? 0})
-                      </button>
-                    )}
-                  </div>
-                  {autoDndApplied && autoDndExcludedCount > 0 && (
-                    <p className="campaign-exclude-dnd-applied" role="status">
-                      تم استبعاد {autoDndExcludedCount.toLocaleString("ar")} بسبب عدم الإزعاج.
-                    </p>
-                  )}
-                  <div className="campaign-exclude-final-count" role="status">
-                    <strong>{sendableAudienceCount.toLocaleString("ar")}</strong>
-                    <span>العدد النهائي للإرسال بعد الاستبعاد</span>
-                  </div>
-                </section>
-              )}
+                        })()}
+                      </div>
+                    </div>
 
-              <section className="campaign-exclude-stage-card campaign-exclude-dnd-card" aria-labelledby="exclude-stage-dnd">
-                <div className="campaign-exclude-stage-head">
-                  <span className="campaign-exclude-stage-num">5</span>
-                  <div>
-                    <h4 id="exclude-stage-dnd">قبل الانتقال للإرسال</h4>
-                    <p className="hint-text">فعّل خيار عدم الإزعاج في الرسالة للعملاء.</p>
-                  </div>
-                </div>
-                <label className="campaign-dnd-toggle">
-                  <input
-                    type="checkbox"
-                    checked={includeOptOutOption}
-                    onChange={(event) => setIncludeOptOutOption(event.target.checked)}
-                  />
-                  <span>إظهار زر «عدم الإزعاج» في الرسالة</span>
-                </label>
-              </section>
-            </div>
-
-            <div className="campaigns-audience-panel">
-              <div className="admin-table-header campaigns-audience-card-head">
-                <div>
-                  <h3 className="section-title-sm">جمهور الحملة</h3>
-                  <p className="hint-text">
-                    اجمع بين Excel والشريحة وجهات الاتصال، ثم استخدم الاستثناءات والتقليم بعد الفحص.
-                  </p>
-                </div>
-              </div>
-
-              <div className="campaign-audience-sources" aria-label="مصادر الجمهور">
-                <form className="campaign-audience-source-card" onSubmit={importAudience}>
-                  <strong>1) ملف Excel</strong>
-                  <p className="hint-text">ارفع قائمة لدمجها مع الجمهور الحالي.</p>
-                  <label className="field-label campaigns-excel-file">
-                    <span>ملف Excel أو CSV</span>
-                    <input
-                      name="file"
-                      type="file"
-                      accept=".xlsx,.xlsm,.csv,text/csv"
-                      required
-                      disabled={!canImportExcel || importingAudience}
-                    />
-                  </label>
-                  <p className="hint-text campaigns-excel-columns">
-                    الأعمدة: <strong dir="ltr">phone</strong> · <strong dir="ltr">name</strong> · <strong dir="ltr">region</strong>
-                  </p>
-                  {!canImportExcel ? (
-                    <p className="hint-text campaigns-audience-warning" role="alert">
-                      اختر الفرع وحساب WhatsApp أولاً.
-                    </p>
-                  ) : null}
-                  <div className="campaigns-excel-actions">
-                    <button
-                      type="submit"
-                      className="whatsapp-button compact"
-                      disabled={!canImportExcel || importingAudience}
-                    >
-                      {importingAudience ? "جارٍ الرفع..." : "دمج من Excel"}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button compact"
-                      onClick={() => void downloadContactsImportTemplate().catch(() => toastStore.getState().show("تعذر تحميل القالب.", "error"))}
-                    >
-                      قالب Excel
-                    </button>
-                  </div>
-                </form>
-
-                <div className="campaign-audience-source-card">
-                  <strong>2) قائمة محفوظة</strong>
-                  <p className="hint-text">اختر شريحة جاهزة وادمجها أو استبدل بها الجمهور.</p>
-                  <label className="field-label">
-                    <span>الشريحة</span>
-                    <select value={selectedSegmentId} onChange={(e) => setSelectedSegmentId(e.target.value)}>
-                      <option value="">اختر شريحة</option>
-                      {(segments.data ?? []).map((item) => (
-                        <option key={item.id} value={item.id}>{item.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="campaigns-excel-actions">
-                    <button
-                      type="button"
-                      className="whatsapp-button compact"
-                      disabled={!selectedSegmentId || loadingSegmentAudience}
-                      onClick={() => void loadSegmentAudience("merge")}
-                    >
-                      {loadingSegmentAudience ? "جارٍ التحميل..." : "دمج الشريحة"}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button compact"
-                      disabled={!selectedSegmentId || loadingSegmentAudience}
-                      onClick={() => void loadSegmentAudience("replace")}
-                    >
-                      استبدال بالجمهور
-                    </button>
-                  </div>
-                </div>
-
-                <div className="campaign-audience-source-card">
-                  <strong>3) جهات الاتصال</strong>
-                  <p className="hint-text">فلتر الجدول أدناه وحدّد يدوياً — يُضاف للتحديد الحالي.</p>
-                  <p className="hint-text campaigns-excel-selected">
-                    الظاهر الآن: {filteredContacts.length.toLocaleString("ar")} · المحدّد للإرسال:{" "}
-                    {channelScopedSelectedContacts.length.toLocaleString("ar")}
-                  </p>
-                  <div className="campaigns-excel-actions">
-                    <button
-                      type="button"
-                      className="secondary-button compact"
-                      onClick={() => {
-                        const ids = filteredContacts.map((c) => c.id);
-                        setSelectedContacts((current) => mergeContactIds(current, ids));
-                      }}
-                    >
-                      دمج الظاهر في التحديد
-                    </button>
-                    <button type="button" className="secondary-button compact" onClick={clearAllAudience}>
-                      مسح كل الجمهور
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {(excelAudienceIds.length > 0 || segmentAudienceIds.length > 0 || channelScopedSelectedContacts.length > 0) && (
-                <div className="campaign-audience-merge-banner" role="status">
-                  <strong>الجمهور المدمج</strong>
-                  <span>
-                    Excel {excelSelectedCount.toLocaleString("ar")} · شريحة {segmentSelectedCount.toLocaleString("ar")} · يدوي{" "}
-                    {manualSelectedCount.toLocaleString("ar")} · الإجمالي{" "}
-                    {channelScopedSelectedContacts.length.toLocaleString("ar")}
-                  </span>
-                  <div className="campaigns-excel-actions">
-                    {excelAudienceIds.length > 0 && (
-                      <>
-                        <button type="button" className="secondary-button compact" onClick={restoreExcelAudience}>
-                          إعادة دمج Excel
-                        </button>
-                        <button type="button" className="secondary-button compact" onClick={clearExcelAudienceSource}>
-                          إزالة Excel
-                        </button>
-                      </>
-                    )}
-                    {segmentAudienceIds.length > 0 && (
-                      <button type="button" className="secondary-button compact" onClick={clearSegmentAudienceSource}>
-                        إزالة الشريحة
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {hiddenSelectedCount > 0 && (
-                <p className="hint-text campaigns-audience-warning" role="alert">
-                  ⚠ {hiddenSelectedCount} عميل محدّد من قناة أخرى — تم استبعادهم تلقائياً من الإرسال.
-                </p>
-              )}
-
-            <div className="campaign-audience-filters campaign-audience-filters-top">
-              <label className="field-label">
-                <span>تصفية بالشريحة</span>
-                <select
-                  value={audienceSegmentFilterId}
-                  onChange={(e) => setAudienceSegmentFilterId(e.target.value)}
-                >
-                  <option value="">كل الشرائح</option>
-                  {(segments.data ?? []).map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select>
-              </label>
-              <SearchableMultiFilter
-                compact
-                label="الفرع"
-                allLabel="كل الأفرع"
-                values={audienceOrganizationIds}
-                options={(organizations.data ?? []).map((org) => ({ value: org.id, label: org.name }))}
-                onChange={setAudienceOrganizationIds}
-              />
-              <SearchableMultiFilter
-                compact
-                label="القناة"
-                allLabel="كل القنوات"
-                values={audienceChannelIds}
-                options={orgChannels.map((channel) => ({ value: channel.id, label: channel.name }))}
-                onChange={setAudienceChannelIds}
-              />
-            </div>
-
-            <div className="campaigns-audience-toolbar">
-              <label className="field-label campaigns-contact-search">
-                <span>بحث في الجدول</span>
-                <input
-                  value={contactSearch}
-                  onChange={(e) => setContactSearch(e.target.value)}
-                  placeholder="اسم، رقم، منطقة، تصنيف…"
-                />
-              </label>
-              <div className="inline-actions campaigns-audience-select-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => {
-                    const ids = filteredContacts.map((c) => c.id);
-                    setSelectedContacts((current) => {
-                      const base = selectedAccountChannelId
-                        ? current.filter((id) => contactById.get(id)?.channel_id === selectedAccountChannelId)
-                        : current;
-                      return mergeContactIds(base, ids);
-                    });
-                  }}
-                >
-                  تحديد الكل الظاهر ({filteredContacts.length})
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => {
-                    const visible = new Set(filteredContacts.map((c) => c.id));
-                    setSelectedContacts((current) => current.filter((id) => !visible.has(id)));
-                  }}
-                >
-                  إلغاء تحديد الظاهر
-                </button>
-                <button type="button" className="secondary-button" onClick={clearAllAudience}>
-                  إلغاء الكل
-                </button>
-                <button
-                  type="button"
-                  className={
-                    showSelectedOnly
-                      ? "secondary-button campaign-audience-selected-only-btn is-active"
-                      : "secondary-button campaign-audience-selected-only-btn"
-                  }
-                  aria-pressed={showSelectedOnly}
-                  onClick={() => setShowSelectedOnly((current) => !current)}
-                >
-                  إظهار المحدد فقط ({channelScopedSelectedContacts.length})
-                </button>
-              </div>
-            </div>
-
-            {(contacts.data?.length ?? 0) >= CAMPAIGN_AUDIENCE_LIMIT && (
-              <p className="hint-text campaigns-audience-warning" role="status">
-                يُعرض حتى {CAMPAIGN_AUDIENCE_LIMIT.toLocaleString("ar")} عميل في الجدول — للجمهور الأكبر ادمج Excel أو شريحة أعلاه.
-              </p>
-            )}
-
-            <div className="admin-table-wrap campaigns-audience-table-wrap">
-              <table className="admin-erp-table campaigns-audience-table contacts-erp-table-filter-headers campaigns-audience-table-wide campaigns-audience-table-striped">
-                <thead>
-                  <tr>
-                    <th className="contacts-col-check">
-                      <input
-                        type="checkbox"
-                        checked={
-                          filteredContacts.length > 0 &&
-                          filteredContacts.every((item) => channelScopedSelectedContacts.includes(item.id))
-                        }
-                        onChange={(e) => {
-                          const ids = filteredContacts.map((c) => c.id);
-                          if (e.target.checked) {
-                            setSelectedContacts((current) => Array.from(new Set([...current, ...ids])));
-                          } else {
-                            const visible = new Set(ids);
-                            setSelectedContacts((current) => current.filter((id) => !visible.has(id)));
-                          }
-                        }}
-                        aria-label="تحديد الكل الظاهر"
-                      />
-                    </th>
-                    <th>الاسم</th>
-                    <th>الهاتف</th>
-                    <th className="contacts-th-filter">
-                      <SearchableMultiFilter
-                        variant="header"
-                        label="الجنس"
-                        allLabel="كل الأجناس"
-                        values={audienceGenders}
-                        options={[
-                          { value: "male", label: "ذكر" },
-                          { value: "female", label: "أنثى" },
-                          { value: "unknown", label: "غير محدد" }
-                        ]}
-                        onChange={setAudienceGenders}
-                      />
-                    </th>
-                    <th className="contacts-th-filter">
-                      <SearchableMultiFilter
-                        variant="header"
-                        label="المنطقة"
-                        allLabel="كل المناطق"
-                        values={audienceRegions}
-                        options={availableRegions.map((regionName) => {
-                          const count = regionCountByName.get(regionName) ?? 0;
-                          return {
-                            value: regionName,
-                            label: count > 0 ? `${regionName} (${count.toLocaleString("ar")})` : regionName
-                          };
-                        })}
-                        onChange={setAudienceRegions}
-                      />
-                    </th>
-                    <th className="contacts-th-filter">
-                      <SearchableMultiFilter
-                        variant="header"
-                        label="التصنيف"
-                        allLabel="كل التصنيفات"
-                        values={audienceTagIds}
-                        options={organizationTags.map((tag) => ({ value: tag.id, label: tag.name }))}
-                        onChange={setAudienceTagIds}
-                      />
-                    </th>
-                    <th className="contacts-th-filter">
-                      <SearchableMultiFilter
-                        variant="header"
-                        label="الاهتمامات"
-                        allLabel="كل الاهتمامات"
-                        values={audienceInterestIds}
-                        options={(interests.data ?? []).map((interest) => ({ value: interest.id, label: interest.label }))}
-                        onChange={setAudienceInterestIds}
-                      />
-                    </th>
-                    <th className="contacts-th-filter">
-                      <SearchableMultiFilter
-                        variant="header"
-                        label="حالة واتساب"
-                        allLabel="كل الحالات"
-                        values={audienceWhatsappStatuses}
-                        options={Object.entries(WHATSAPP_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
-                        onChange={setAudienceWhatsappStatuses}
-                      />
-                    </th>
-                    <th className="contacts-th-filter">
-                      <SearchableMultiFilter
-                        variant="header"
-                        label="المرحلة"
-                        allLabel="كل المراحل"
-                        values={audienceLifecycleStages}
-                        options={Object.entries(LIFECYCLE_LABELS).map(([value, label]) => ({ value, label }))}
-                        onChange={setAudienceLifecycleStages}
-                      />
-                    </th>
-                    <th className="contacts-th-filter">
-                      <ExcelDateMultiFilter
-                        variant="header"
-                        label="تاريخ آخر حملة"
-                        allLabel="كل التواريخ"
-                        dates={lastCampaignDates}
-                        values={audienceLastCampaignDates}
-                        onChange={setAudienceLastCampaignDates}
-                      />
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredContacts.length === 0 && (
-                    <tr>
-                      <td colSpan={10}>
-                        <p className="hint-text">لا يوجد عملاء مطابقون للفلاتر الحالية.</p>
-                      </td>
-                    </tr>
-                  )}
-                  {filteredContacts.map((item) => {
-                    const checked = channelScopedSelectedContacts.includes(item.id);
-                    return (
-                      <tr key={item.id} className={checked ? "contacts-row-selected" : undefined}>
-                        <td className="contacts-col-check">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              setSelectedContacts((current) => {
-                                const scoped = selectedAccountChannelId
-                                  ? current.filter((id) => contactById.get(id)?.channel_id === selectedAccountChannelId)
-                                  : current;
-                                return e.target.checked
-                                  ? mergeContactIds(scoped, [item.id])
-                                  : scoped.filter((id) => id !== item.id);
-                              });
-                            }}
-                            aria-label={`تحديد ${item.display_name || item.external_address}`}
-                          />
-                        </td>
-                        <td>{item.display_name || "—"}</td>
-                        <td dir="ltr">{item.external_address}</td>
-                        <td>{formatGenderLabel(item.gender)}</td>
-                        <td>{item.region || "—"}</td>
-                        <td>
-                          {(item.tag_labels ?? []).length > 0 ? (
-                            <div className="contacts-tags-cell">
-                              {(item.tag_labels ?? []).map((label) => {
-                                const colors = tagChipColor(label);
+                    <div className="cw-stage">
+                      <span className={`cw-stage-dot${preflight ? " cur" : " wait"}`}>3</span>
+                      <div>
+                        <div className="cw-stage-h">
+                          <div>
+                            <b>فحص الجمهور عبر Meta</b>
+                            <p>النتيجة مرتبطة بحساب واتساب وجودة الأرقام. أعد الفحص بعد أي تعديل.</p>
+                          </div>
+                          <button
+                            type="button"
+                            className="cw-btn cw-btn-sm cw-btn-soft"
+                            disabled={preflightBusy || !templateId || !currentAudienceCount}
+                            onClick={() => void runAudiencePreflight()}
+                          >
+                            <CIcon name="refresh" size={15} />
+                            {preflightBusy ? "جاري الفحص…" : preflight ? "إعادة الفحص" : "فحص الجمهور"}
+                          </button>
+                        </div>
+                        {!templateId && <p className="cw-hint" style={{ marginTop: 10 }}>اختر القالب في خطوة الرسالة ليبدأ الفحص تلقائياً.</p>}
+                        {!preflight && loggedMetaRemovedCount > 0 && (
+                          <div className="cw-tile-actions" style={{ marginTop: 12 }}>
+                            {META_EXCLUSION_KEYS.filter((key) => (exclusionCounts[key] ?? 0) > 0).map((key) => (
+                              <button key={key} type="button" className="cw-btn cw-btn-sm" onClick={() => restoreExclusion(key)}>
+                                <CIcon name="restore" size={14} />
+                                إعادة {EXCLUSION_LABELS[key]} ({formatNumber(exclusionCounts[key])})
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {preflight && (
+                          <>
+                            <div className="cw-mini-kpis">
+                              {metaTiles.map((tile) => {
+                                const excluded = tile.exclusion ? (exclusionCounts[tile.exclusion.key] ?? 0) > 0 : false;
+                                const shown = excluded && tile.exclusion ? exclusionCounts[tile.exclusion.key] ?? 0 : tile.value;
                                 return (
-                                  <span
-                                    key={`${item.id}-tag-${label}`}
-                                    className="contacts-tag-chip contacts-tag-chip-active"
-                                    style={{ background: colors.bg, color: colors.text, borderColor: colors.border }}
-                                  >
-                                    {label}
-                                  </span>
+                                  <div key={tile.id} className="cw-mk">
+                                    <span className={`cw-ico ${tile.tone}`}><CIcon name={tile.icon} size={16} /></span>
+                                    <div>
+                                      <small>{tile.label}</small>
+                                      <strong>{formatNumber(shown)}</strong>
+                                    </div>
+                                    {tile.exclusion ? (
+                                      <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={excluded}
+                                        aria-label={`استبعاد ${tile.label}`}
+                                        title={excluded ? "مستبعد — اضغط للإعادة" : "اضغط للاستبعاد"}
+                                        className={`cw-switch end${excluded ? " on" : ""}`}
+                                        disabled={!excluded && tile.value === 0}
+                                        onClick={() => toggleMetaExclusion(tile)}
+                                      />
+                                    ) : tile.note ? (
+                                      <span className="cw-auto end">{tile.note}</span>
+                                    ) : null}
+                                  </div>
                                 );
                               })}
                             </div>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td>
-                          {(item.interest_labels ?? []).length > 0 ? (
-                            <div className="contacts-tags-cell">
-                              {(item.interest_labels ?? []).map((label) => (
-                                <span key={`${item.id}-interest-${label}`} className="contacts-tag-chip contacts-interest-chip contacts-tag-chip-active">
-                                  {label}
-                                </span>
-                              ))}
+                            <p className="cw-hint" style={{ marginTop: 10 }}>
+                              <CIcon name="info" size={14} />
+                              المفاتيح هي «الاستبعاد بعد الفحص»: المفعّل يُستبعد من الإرسال، وإيقافه يعيد العملاء إلى الجمهور.
+                            </p>
+                            <div className="cw-meta-line">
+                              {preflight.quality_rating && <span>جودة الحساب: <b>{preflight.quality_rating}</b></span>}
+                              {preflight.messaging_tier_hint && <span>{preflight.messaging_tier_hint}</span>}
+                              <span>آخر فحص: <b>{preflightAgeLabel}</b></span>
                             </div>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td>
-                          <span className={`contacts-wa-status contacts-wa-status-${whatsappStatusTone(item.whatsapp_status)}`}>
-                            {formatWhatsAppStatus(item)}
-                          </span>
-                        </td>
-                        <td>{formatLifecycleStage(item.lifecycle_stage)}</td>
-                        <td>{item.last_campaign_at ? formatContactDate(item.last_campaign_at) : "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                            {preflight.warnings.slice(0, 4).map((warning) => (
+                              <p key={warning} className="cw-hint warn" style={{ marginTop: 8 }}>
+                                <CIcon name="alert" size={14} />
+                                {warning}
+                              </p>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    </div>
 
-            <div className="campaigns-panel campaigns-send-panel">
-              <div className="campaign-wizard-nav">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={createStep <= 1}
-                  onClick={() => setCreateStep((step) => (step > 1 ? ((step - 1) as 1 | 2 | 3 | 4) : step))}
-                >
-                  السابق
-                </button>
-                {createStep < 4 ? (
-                  <button
-                    type="button"
-                    className="whatsapp-button"
-                    onClick={goWizardNext}
-                  >
-                    التالي
-                  </button>
-                ) : null}
-              </div>
-              <div className="campaigns-schedule-test">
-                <label className="field-label">
-                  <span>جدولة الإرسال (اختياري)</span>
-                  <input
-                    type="datetime-local"
-                    value={scheduledAtLocal}
-                    onChange={(e) => setScheduledAtLocal(e.target.value)}
-                  />
-                  <small className="hint-text">اتركه فارغاً للإرسال الفوري بعد الإنشاء.</small>
-                </label>
-                <div className="campaigns-test-send">
-                  <label className="field-label">
-                    <span>اختبار القالب قبل البث</span>
-                    <input
-                      value={testPhone}
-                      onChange={(e) => setTestPhone(e.target.value)}
-                      placeholder="+965XXXXXXXX"
-                      dir="ltr"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={!accountId || !templateId || testingSend}
-                    onClick={() => void sendCampaignTest()}
-                  >
-                    {testingSend ? "جارٍ الإرسال..." : "إرسال اختبار"}
-                  </button>
+                    <div className="cw-stage">
+                      <span className="cw-stage-dot wait">4</span>
+                      <div>
+                        <div className="cw-stage-h">
+                          <div>
+                            <b>قبل الانتقال للإرسال</b>
+                            <p>خيار عدم الإزعاج يضيف زراً للعميل لإيقاف الرسائل الترويجية.</p>
+                          </div>
+                        </div>
+                        <div className="cw-mk cw-narrow" style={{ marginTop: 12 }}>
+                          <span className="cw-ico p"><CIcon name="bellOff" size={16} /></span>
+                          <div>
+                            <strong style={{ fontSize: 13.5 }}>إظهار زر «عدم الإزعاج» في الرسالة</strong>
+                            <small>موصى به لحماية جودة الرقم</small>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={includeOptOutOption}
+                            aria-label="إظهار زر عدم الإزعاج"
+                            className={`cw-switch end${includeOptOutOption ? " on" : ""}`}
+                            onClick={() => setIncludeOptOutOption((value) => !value)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
+              <aside className="cw-rail">{renderSummaryCard()}</aside>
+            </div>
+          )}
+
+          {createStep === 4 && (
+            <div className="cw-grid wide-rail">
+              <div className="cw-stack">
+                <div className="cw-card cw-card-clip">
+                  <div className="cw-card-h pad">
+                    <div>
+                      <h3>مراجعة الحملة</h3>
+                      <p>تأكد من كل الإعدادات قبل الإنشاء. اضغط أي خطوة في الأعلى للتعديل.</p>
+                    </div>
+                  </div>
+                  <div className="cw-review">
+                    <div className="cw-rv"><small>اسم الحملة</small><b>{name.trim() || "—"}</b></div>
+                    <div className="cw-rv"><small>الفرع</small><b>{selectedOrganization?.name ?? "—"}</b></div>
+                    <div className="cw-rv"><small>رقم الإرسال</small><b><span className="ltr">{selectedAccount?.display_phone_number ?? "—"}</span></b></div>
+                    <div className="cw-rv"><small>مصدر الجمهور</small><b>{audienceSourcesLabel} ({formatNumber(baseAudienceCount)})</b></div>
+                    <div className="cw-rv"><small>القالب</small><b>{selectedTemplate ? `${selectedTemplate.name}${selectedTemplate.language ? ` · ${selectedTemplate.language}` : ""}` : "—"}</b></div>
+                    <div className="cw-rv"><small>زر عدم الإزعاج</small><b>{includeOptOutOption ? "مفعّل" : "غير مفعّل"}</b></div>
+                    <div className="cw-rv hl"><small>المستلمون</small><b>{formatNumber(sendableAudienceCount)}</b></div>
+                    <div className="cw-rv hl"><small>إجمالي الرسائل</small><b>{formatNumber(sendableAudienceCount)}</b></div>
+                    <div className="cw-rv"><small>الموعد</small><b>{scheduleLabel}</b></div>
+                  </div>
+                </div>
+
+                <div className="cw-card">
+                  <div className="cw-card-h">
+                    <div>
+                      <h3>توقيت الإرسال</h3>
+                      <p>بتوقيت جهازك: <span className="ltr">{localTimeZoneLabel()}</span></p>
+                    </div>
+                  </div>
+                  <div className="cw-card-b cw-row" style={{ gap: 14 }}>
+                    <div className="cw-choice">
+                      <button type="button" className={`cw-opt${sendMode === "now" ? " on" : ""}`} onClick={() => selectSendMode("now")}>
+                        <span className={`cw-radio${sendMode === "now" ? " on" : ""}`} />
+                        <span><b>إرسال الآن</b><small>يبدأ الإرسال فور الاعتماد</small></span>
+                      </button>
+                      <button type="button" className={`cw-opt${sendMode === "schedule" ? " on" : ""}`} onClick={() => selectSendMode("schedule")}>
+                        <span className={`cw-radio${sendMode === "schedule" ? " on" : ""}`} />
+                        <span><b>جدولة الإرسال</b><small>اختر يوماً ووقتاً محددين</small></span>
+                      </button>
+                    </div>
+                    {sendMode === "schedule" && (
+                      <div className="cw-row cw-cols-2 cw-narrow">
+                        <label className="cw-field">
+                          التاريخ
+                          <input type="date" value={scheduleDate} onChange={(e) => updateSchedule(e.target.value, scheduleTime)} />
+                        </label>
+                        <label className="cw-field">
+                          الوقت
+                          <input type="time" value={scheduleTime} onChange={(e) => updateSchedule(scheduleDate, e.target.value)} />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="cw-card">
+                  <div className="cw-card-h">
+                    <div>
+                      <h3>اختبار القالب قبل البث</h3>
+                      <p>اختر جهة اتصال بالاسم أو الرقم، أو اكتب رقماً مباشرة. لا تُحتسب ضمن الحملة.</p>
+                    </div>
+                  </div>
+                  <div className="cw-card-b">
+                    <div className="cw-test-row cw-narrow">
+                      <label className="cw-search" style={{ flex: 1 }}>
+                        <CIcon name="search" size={17} />
+                        <input
+                          value={testQuery}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setTestQuery(value);
+                            setTestContactId(null);
+                            setTestSuggestOpen(true);
+                            setTestPhone(/^[+\d\s-]+$/.test(value.trim()) ? value.trim() : "");
+                          }}
+                          onFocus={() => setTestSuggestOpen(true)}
+                          onBlur={() => window.setTimeout(() => setTestSuggestOpen(false), 150)}
+                          placeholder="ابحث باسم أو رقم، أو اكتب +965XXXXXXXX"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="cw-btn"
+                        disabled={!accountId || !templateId || testingSend || testPhone.trim().length < 8}
+                        onClick={() => void sendCampaignTest()}
+                      >
+                        <CIcon name="flask" size={16} />
+                        {testingSend ? "جارٍ الإرسال..." : "إرسال اختبار"}
+                      </button>
+                      {testSuggestOpen && testSuggestions.length > 0 && !testContactId && (
+                        <div className="cw-suggest" role="listbox">
+                          {testSuggestions.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              role="option"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                setTestContactId(item.id);
+                                setTestQuery(item.display_name || item.external_address);
+                                setTestPhone(item.external_address);
+                                setTestSuggestOpen(false);
+                              }}
+                            >
+                              <span className="cw-avatar">{initials(item.display_name || item.external_address)}</span>
+                              <span>
+                                <b style={{ fontSize: 13 }}>{item.display_name || "—"}</b>{" "}
+                                <small className="ltr">{item.external_address}</small>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {testContact && (
+                      <div className="cw-picked cw-narrow">
+                        <span className="cw-avatar">{initials(testContact.display_name || testContact.external_address)}</span>
+                        <div>
+                          <b style={{ fontSize: 13 }}>{testContact.display_name || "—"}</b>
+                          <small>
+                            <span className="ltr">{testContact.external_address}</span>
+                            {selectedContactIdSet.has(testContact.id) ? " · ضمن جمهور الحملة" : ""}
+                          </small>
+                        </div>
+                        <span className={`contacts-wa-status contacts-wa-status-${whatsappStatusTone(testContact.whatsapp_status)} end`}>
+                          {formatWhatsAppStatus(testContact)}
+                        </span>
+                      </div>
+                    )}
+                    <p className="cw-hint" style={{ marginTop: 10 }}>
+                      <CIcon name="info" size={14} />
+                      يستخدم نفس القالب والصورة المختارين. تحقق من الصورة والأزرار والروابط على الهاتف.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="cw-card">
+                  <div className="cw-card-h">
+                    <div>
+                      <h3>جاهزية الحملة</h3>
+                      <p>تُراجع تلقائياً قبل تفعيل زر الإنشاء.</p>
+                    </div>
+                  </div>
+                  <div className="cw-card-b cw-checklist">
+                    {readiness.map((item) => (
+                      <div key={item.text} className={`cw-check ${item.tone}`}>
+                        <i><CIcon name={item.tone === "ok" ? "check" : item.tone === "warn" ? "alert" : "clock"} size={11} /></i>
+                        {item.text}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="cw-notice b">
+                  <CIcon name="info" size={17} />
+                  <div>
+                    <b>ماذا يحدث بعد الضغط؟</b>
+                    {sendMode === "schedule" && scheduledAtLocal
+                      ? `تُنشأ الحملة وتُجدول لـ ${scheduleLabel}. يمكنك إيقافها أو إلغاؤها من صفحة الحملات قبل موعدها.`
+                      : "تُنشأ الحملة ويبدأ الإرسال فور الاعتماد. يمكنك متابعتها أو إيقافها من صفحة الحملات."}{" "}
+                    حالة «مكتملة» تعني انتهاء محاولات الإرسال، وليس وصول كل الرسائل؛ تابع التسليم والقراءة من تقرير الحملة.
+                  </div>
+                </div>
+              </div>
+              <aside className="cw-rail">
+                {renderSummaryCard()}
+                {templatePreview && (
+                  <div className="cw-card cw-preview">
+                    <div className="cw-card-b" style={{ paddingTop: 16 }}>{templatePreview}</div>
+                  </div>
+                )}
+              </aside>
+            </div>
+          )}
+
+          <div className="cw-card cw-footer">
+            <div className="cw-footer-meta">
+              {createStep === 1 && (
+                <>
+                  <span><b>{formatNumber(currentAudienceCount)}</b> عميل محدد</span>
+                  <span>المصدر: {audienceSourcesLabel}</span>
+                </>
+              )}
+              {createStep === 2 && (
+                <>
+                  <span>القالب: <b>{selectedTemplate?.name ?? "—"}</b></span>
+                  <span>الجمهور: <b>{formatNumber(currentAudienceCount)}</b></span>
+                </>
+              )}
+              {createStep === 3 && (
+                <>
+                  <span>العدد النهائي: <b>{formatNumber(sendableAudienceCount)}</b></span>
+                  <span>آخر فحص Meta: {preflightAgeLabel}</span>
+                </>
+              )}
               {createStep === 4 && (
-              <button
-                type="submit"
-                form="campaign-create-form"
-                className="whatsapp-button"
-                disabled={!channelScopedSelectedContacts.length || sendableAudienceCount === 0}
-              >
-                {scheduledAtLocal
-                  ? `جدولة الحملة (${sendableAudienceCount})`
-                  : `إنشاء وبدء الحملة (${sendableAudienceCount})`}
-              </button>
+                <>
+                  <span>الموعد: <b>{scheduleLabel}</b></span>
+                  {!canApprove && <span>تحتاج اعتماد مدير</span>}
+                </>
               )}
             </div>
-
+            <div className="cw-footer-actions">
+              {createStep > 1 && (
+                <button type="button" className="cw-btn" onClick={() => goToStep((createStep - 1) as 1 | 2 | 3 | 4)}>
+                  <CIcon name={i18n.dir() === "rtl" ? "chevronRight" : "chevronLeft"} size={16} />
+                  السابق
+                </button>
+              )}
+              {createStep < 4 ? (
+                <button type="button" className="cw-btn cw-btn-primary" onClick={goWizardNext}>
+                  التالي: {WIZARD_STEPS[Math.min(createStep, 3)].title}
+                  <CIcon name={i18n.dir() === "rtl" ? "chevronLeft" : "chevronRight"} size={16} />
+                </button>
+              ) : (
+                <button type="submit" form="campaign-create-form" className="cw-btn cw-btn-primary cw-btn-final" disabled={!canSubmit}>
+                  <CIcon name="send" size={17} />
+                  {sendMode === "schedule"
+                    ? `إنشاء وجدولة الحملة (${formatNumber(sendableAudienceCount)})`
+                    : `إنشاء وبدء الحملة (${formatNumber(sendableAudienceCount)})`}
+                </button>
+              )}
+            </div>
           </div>
         </section>
       )}
