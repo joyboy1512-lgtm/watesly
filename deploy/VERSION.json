@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "9a26ad9",
-    "git_commit_message": "Merge eight-channel catalog into production-unified",
+    "git_commit": "75d8f76",
+    "git_commit_message": "Merge real channel logos into production-unified",
     "alembic_head": "0082_messaging_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.90",
+    "frontend_version": "0.33.91",
     "live_assets": {
-      "js": "index-C8uEpTdF.js",
+      "js": "index-BgWcSkmB.js",
       "css": "index-eNSBnQ8N.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.90",
+    "frontend": "0.33.91",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "9a26ad9",
-  "notes": "The catalog shows eight business cards. Telegram, TikTok, Viber, LINE, and WeChat become active only after the provider accepts the credentials. Rollback is redeploy c189d22 (0.33.89); the messaging_accounts table can stay."
+  "commit": "75d8f76",
+  "notes": "The eight channel cards use the official brand marks. Rollback is redeploy 9a26ad9 (0.33.90)."
 }
