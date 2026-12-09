@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Analytics fixes
+
+| Item | Value |
+|------|-------|
+| Commit | `52d052a` (PR #250) |
+| Alembic | `0081_contact_avatar_url` (no migration) |
+| Frontend | `0.33.80` |
+| Live assets | `index-Bvf3XOja.js`, `index-Cjdqq_kT.css` |
+| Rollback | redeploy `5c1e7ff` (0.33.79) |
+
 ### Production snapshot (2026-12-09) — Automations UI
 
 | Item | Value |
