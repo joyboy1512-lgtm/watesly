@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "52d052a",
-    "git_commit_message": "Merge analytics fixes into production-unified (#250)",
+    "git_commit": "020ee89",
+    "git_commit_message": "Merge desktop canvas background into production-unified (#251)",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.80",
+    "frontend_version": "0.33.81",
     "live_assets": {
-      "js": "index-Bvf3XOja.js",
-      "css": "index-Cjdqq_kT.css"
+      "js": "index-OdsXo2s3.js",
+      "css": "index-C7MAqwxB.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.80",
+    "frontend": "0.33.81",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "52d052a",
-  "notes": "Analytics: real filters and stored metrics. Failed sends stay out of sent. A zero baseline is not 100%. Campaign cost and model cost stay empty unless recorded."
+  "commit": "020ee89",
+  "notes": "Desktop page canvas is #d7e1e6 so white cards stay separate. Phones stay on #e9edef."
 }
