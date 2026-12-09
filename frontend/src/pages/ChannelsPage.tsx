@@ -4,12 +4,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, formatApiError } from "../lib/api";
 import { hasNavPermission } from "../lib/navPermissions";
 import { toastStore } from "../stores/toast";
+import { WhatsAppBrandMark } from "../components/Icon";
+import "../components/campaigns/campaigns.css";
 import {
   CHANNEL_TYPE_OPTIONS,
   type BasicChannel,
   type ChannelRow,
   type ChannelUsageBoard,
-  channelCapabilities,
   channelSetupState,
   channelStatusClass,
   channelTypeClass,
@@ -25,6 +26,60 @@ import {
 import { formatWhatsAppStatus, whatsappStatusBadgeClass } from "../lib/teamHelpers";
 
 type Organization = { id: string; name: string };
+type CatalogStep = "list" | "catalog" | "form";
+
+const CATALOG = [
+  { type: "whatsapp", title: "واتساب للأعمال", detail: "اربط رقم واتساب لخدمة عملائك من واتسلي.", action: "ربط رقم واتساب" },
+  { type: "instagram", title: "إنستغرام", detail: "اربط حساب النشاط لاستقبال الرسائل الخاصة.", action: "ربط حساب إنستغرام" },
+  { type: "messenger", title: "ماسنجر", detail: "اربط صفحة فيسبوك لإدارة رسائلها.", action: "ربط صفحة فيسبوك" },
+  { type: "web_chat", title: "دردشة الموقع", detail: "أضف نافذة محادثة إلى موقعك ليستطيع الزائر مراسلتك.", action: "إعداد دردشة الموقع" }
+] as const;
+
+function CatalogMark({ type }: { type: (typeof CATALOG)[number]["type"] }) {
+  if (type === "whatsapp") return <WhatsAppBrandMark size={36} title="واتساب" />;
+  if (type === "instagram") {
+    return (
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+        <defs>
+          <linearGradient id="ch-ig" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stopColor="#f9ce34" />
+            <stop offset="0.5" stopColor="#ee2a7b" />
+            <stop offset="1" stopColor="#6228d7" />
+          </linearGradient>
+        </defs>
+        <rect width="24" height="24" rx="6" fill="url(#ch-ig)" />
+        <circle cx="12" cy="12" r="4.2" fill="none" stroke="#fff" strokeWidth="1.6" />
+        <circle cx="17.2" cy="6.8" r="1" fill="#fff" />
+      </svg>
+    );
+  }
+  if (type === "messenger") {
+    return (
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="12" fill="#0084ff" />
+        <path fill="#fff" d="M12 6.4c-3.3 0-6 2.35-6 5.25 0 1.65.8 3.12 2.06 4.1v2.15l1.9-.1c.64.18 1.32.28 2.04.28 3.3 0 6-2.35 6-5.25S15.3 6.4 12 6.4Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+      <rect width="24" height="24" rx="8" fill="#128c7e" />
+      <path fill="#fff" d="M6 7.2h12v7.2H10.2L7 17v-2.6H6V7.2Z" />
+    </svg>
+  );
+}
+
+function resumeConnect(channel: ChannelRow): { href: string } | { run: "widget" } | null {
+  if (channel.channel_type === "whatsapp" && !channel.whatsapp_phone) {
+    return { href: `/whatsapp-connect?channel=${channel.channel_id}` };
+  }
+  if ((channel.channel_type === "instagram" || channel.channel_type === "messenger") && channel.channel_status === "pending") {
+    const path = channel.channel_type === "instagram" ? "instagram-connect" : "messenger-connect";
+    return { href: `/${path}?channel=${channel.channel_id}` };
+  }
+  if (channel.channel_type === "web_chat" && channel.channel_status === "pending") return { run: "widget" };
+  return null;
+}
 
 export default function ChannelsPage() {
   const navigate = useNavigate();
@@ -38,6 +93,7 @@ export default function ChannelsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [macFilter, setMacFilter] = useState("");
   const [creating, setCreating] = useState(false);
+  const [step, setStep] = useState<CatalogStep>("list");
 
   const profile = useQuery({
     queryKey: ["current-user"],
@@ -125,6 +181,7 @@ export default function ChannelsPage() {
         client.invalidateQueries({ queryKey: ["channels-usage-board"] })
       ]);
       toastStore.getState().show("تمت إضافة القناة بنجاح", "success");
+      setStep("list");
       if (type === "whatsapp") {
         navigate(`/whatsapp-connect?channel=${response.data.id}`);
       } else if (type === "instagram") {
@@ -179,13 +236,7 @@ export default function ChannelsPage() {
 
   function renderWhatsAppCell(channel: ChannelRow) {
     if (channel.channel_type !== "whatsapp") return <span className="admin-chip admin-chip-muted">—</span>;
-    if (!channel.whatsapp_phone) {
-      return (
-        <Link to={`/whatsapp-connect?channel=${channel.channel_id}`} className="admin-table-link">
-          ربط WhatsApp
-        </Link>
-      );
-    }
+    if (!channel.whatsapp_phone) return <span className="admin-chip admin-chip-muted">بانتظار الربط</span>;
     const label = channel.whatsapp_verified_name || channel.whatsapp_phone;
     return (
       <div className="channels-inline-cell">
@@ -213,20 +264,103 @@ export default function ChannelsPage() {
     );
   }
 
+  function openForm(nextType: string) {
+    setType(nextType);
+    if (!organizationId && organizations.data?.length === 1) setOrganizationId(organizations.data[0].id);
+    setStep("form");
+  }
+
+  function activateWidget(channelId: string) {
+    void api
+      .post<{ widget_token: string }>(`/web-chat/channels/${channelId}/activate`)
+      .then((res) => {
+        toastStore.getState().show(`رمز الودجت: ${res.data.widget_token}`, "success");
+        return client.invalidateQueries({ queryKey: ["channels-usage-board"] });
+      })
+      .catch((error) => toastStore.getState().show(formatApiError(error), "error"));
+  }
+
+  const catalogTitle = CATALOG.find((item) => item.type === type)?.title ?? "القناة";
+
   return (
-    <main className="page channels-page">
-      <header className="page-header channels-hero">
-        <div>
-          <span className="channels-eyebrow">إدارة القنوات</span>
-          <h1>القنوات</h1>
-          <p>أنشئ قنوات التواصل لكل فرع، اربط WhatsApp Business، وتابع MAC والاستخدام الشهري.</p>
+    <main className="page">
+      <div className="cmp-dashboard channels-page" dir="rtl">
+      <header className="cmp-header">
+        <div className="cmp-header-text">
+          <h1>{step === "list" ? "قنواتي" : step === "catalog" ? "إضافة قناة" : catalogTitle}</h1>
+          <p>
+            {step === "list"
+              ? "أرقامك وحساباتك المرتبطة وحالة كل واحد منها."
+              : step === "catalog"
+                ? "أي قناة تريد ربطها؟"
+                : "اختر الفرع واسم القناة، ثم أكمل الربط بنفس الخطوات الحالية."}
+          </p>
         </div>
-        <div className="channels-hero-actions">
-          <Link to="/assignments" className="secondary-button">قواعد التوزيع</Link>
-          <Link to="/billing" className="secondary-button">الفوترة و MAC</Link>
+        <div className="cmp-header-actions">
+          {step !== "list" && (
+            <button type="button" className="cmp-btn" onClick={() => setStep(step === "form" ? "catalog" : "list")}>
+              رجوع
+            </button>
+          )}
+          {step === "list" && canManage && (
+            <button type="button" className="cmp-btn cmp-btn-primary" onClick={() => setStep("catalog")}>
+              إضافة قناة
+            </button>
+          )}
+          <Link to="/assignments" className="cmp-btn">قواعد التوزيع</Link>
+          <Link to="/billing" className="cmp-btn">الفوترة و MAC</Link>
         </div>
       </header>
 
+      {step === "catalog" && canManage && (
+        <section className="ch-catalog" aria-label="أي قناة تريد ربطها؟">
+          <div className="ch-catalog-grid">
+            {CATALOG.map((item) => (
+              <article key={item.type} className="ch-catalog-card">
+                <CatalogMark type={item.type} />
+                <div>
+                  <h2>{item.title}</h2>
+                  <p>{item.detail}</p>
+                </div>
+                <button type="button" className="cmp-btn cmp-btn-primary" onClick={() => openForm(item.type)}>
+                  {item.action}
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {step === "form" && canManage && (
+        <article className="ch-setup cmp-card">
+          <form className="ch-setup-form" onSubmit={create}>
+            <label>
+              <span>الفرع</span>
+              <select value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} required>
+                <option value="">اختر الفرع</option>
+                {(organizations.data ?? []).map((org) => (
+                  <option key={org.id} value={org.id}>{org.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>اسم القناة</span>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="مثال: Olive O Love – المبيعات"
+                required
+              />
+            </label>
+            <p>{channelTypeHint(type)}</p>
+            <button className="cmp-btn cmp-btn-primary" type="submit" disabled={creating || !organizationId || !name.trim()}>
+              {creating ? "جاري الإضافة…" : "متابعة الربط"}
+            </button>
+          </form>
+        </article>
+      )}
+
+      {step === "list" && <>
       <section className="billing-per-channel-banner ready card">
         <div>
           <strong>فوترة MAC مستقلة لكل قناة</strong>
@@ -293,22 +427,6 @@ export default function ChannelsPage() {
         </section>
       )}
 
-      <section className="channels-types-grid">
-        {CHANNEL_TYPE_OPTIONS.map((item) => (
-          <article key={item} className="channels-type-card">
-            <div className="channels-type-head">
-              <span className={channelTypeClass(item)}>{formatChannelType(item)}</span>
-            </div>
-            <p>{channelTypeHint(item)}</p>
-            <div className="admin-chip-row">
-              {channelCapabilities(item).map((cap) => (
-                <span key={cap} className="admin-chip admin-chip-muted">{cap}</span>
-              ))}
-            </div>
-          </article>
-        ))}
-      </section>
-
       <section className="card assignments-filter-card channels-filter-card">
         <div className="assignments-filter-bar">
           <div>
@@ -330,62 +448,6 @@ export default function ChannelsPage() {
           </select>
         </div>
       </section>
-
-      {canManage && (
-        <article className="card form-card admin-form-card channels-form-card">
-          <div className="assignments-form-head">
-            <div>
-              <h2>إضافة قناة</h2>
-              <small>اختر الفرع والنوع — بعد WhatsApp سيتم توجيهك لصفحة الربط</small>
-            </div>
-            <span className="assignments-form-step">+</span>
-          </div>
-          <form className="assignments-setup-form" onSubmit={create}>
-            <div className="assignments-field-grid">
-              <label className="assignments-field">
-                <span>الفرع</span>
-                <select
-                  value={organizationId}
-                  onChange={(e) => setOrganizationId(e.target.value)}
-                  required
-                >
-                  <option value="">اختر الفرع</option>
-                  {(organizations.data ?? []).map((org) => (
-                    <option key={org.id} value={org.id}>{org.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="assignments-field">
-                <span>نوع القناة</span>
-                <select value={type} onChange={(e) => setType(e.target.value)}>
-                  {CHANNEL_TYPE_OPTIONS.map((item) => (
-                    <option key={item} value={item}>{formatChannelType(item)}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label className="assignments-field">
-              <span>اسم القناة</span>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="مثال: WhatsApp المبيعات"
-                required
-              />
-            </label>
-            {type !== "whatsapp" && (
-              <p className="hint-text">{channelTypeHint(type)}</p>
-            )}
-            <button
-              className="assignments-primary-btn assignments-form-submit"
-              type="submit"
-              disabled={creating || !organizationId || !name.trim()}
-            >
-              {creating ? "جاري الإضافة…" : "إضافة قناة"}
-            </button>
-          </form>
-        </article>
-      )}
 
       <section className="card admin-table-card channels-table-card">
         <div className="admin-table-header assignments-table-title">
@@ -462,7 +524,7 @@ export default function ChannelsPage() {
                 <tr>
                   <td colSpan={7} className="admin-table-empty">
                     {visibleRows.length === 0
-                      ? "لا توجد قنوات بعد. أنشئ قناة من النموذج أعلاه."
+                      ? "لا توجد قنوات بعد. أضف قناة من الزر أعلاه."
                       : "لا توجد نتائج مطابقة للبحث أو التصفية."}
                   </td>
                 </tr>
@@ -489,38 +551,18 @@ export default function ChannelsPage() {
                       <Link to={`/channels/${item.channel_id}/mac`} className="secondary-button">
                         MAC
                       </Link>
-                      {item.channel_type === "whatsapp" && canManage && (
-                        <Link to={`/whatsapp-connect?channel=${item.channel_id}`} className="secondary-button">
-                          {item.whatsapp_phone ? "الربط" : "ربط"}
-                        </Link>
-                      )}
-                      {item.channel_type === "instagram" && canManage && (
-                        <Link to={`/instagram-connect?channel=${item.channel_id}`} className="secondary-button">
-                          ربط IG
-                        </Link>
-                      )}
-                      {item.channel_type === "messenger" && canManage && (
-                        <Link to={`/messenger-connect?channel=${item.channel_id}`} className="secondary-button">
-                          ربط MSG
-                        </Link>
-                      )}
-                      {item.channel_type === "web_chat" && canManage && (
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => {
-                            void api
-                              .post<{ widget_token: string }>(`/web-chat/channels/${item.channel_id}/activate`)
-                              .then((res) => {
-                                toastStore.getState().show(`رمز الودجت: ${res.data.widget_token}`, "success");
-                                return client.invalidateQueries({ queryKey: ["channels-usage-board"] });
-                              })
-                              .catch((error) => toastStore.getState().show(formatApiError(error), "error"));
-                          }}
-                        >
-                          رمز الودجت
-                        </button>
-                      )}
+                      {canManage && (() => {
+                        const resume = resumeConnect(item);
+                        if (resume && "href" in resume) return <Link to={resume.href} className="cmp-btn cmp-btn-sm cmp-btn-primary">إكمال الربط</Link>;
+                        if (resume) return <button type="button" className="cmp-btn cmp-btn-sm cmp-btn-primary" onClick={() => activateWidget(item.channel_id)}>إكمال الربط</button>;
+                        if (item.channel_type === "whatsapp" && item.whatsapp_phone) {
+                          return <Link to={`/whatsapp-connect?channel=${item.channel_id}`} className="secondary-button">الربط</Link>;
+                        }
+                        if (item.channel_type === "instagram") return <Link to={`/instagram-connect?channel=${item.channel_id}`} className="secondary-button">ربط IG</Link>;
+                        if (item.channel_type === "messenger") return <Link to={`/messenger-connect?channel=${item.channel_id}`} className="secondary-button">ربط MSG</Link>;
+                        if (item.channel_type === "web_chat") return <button type="button" className="secondary-button" onClick={() => activateWidget(item.channel_id)}>رمز الودجت</button>;
+                        return null;
+                      })()}
                       <Link to="/inbox" className="secondary-button">الوارد</Link>
                       {canManage && (
                         <button
@@ -539,6 +581,8 @@ export default function ChannelsPage() {
           </table>
         </div>
       </section>
+      </>}
+      </div>
     </main>
   );
 }
