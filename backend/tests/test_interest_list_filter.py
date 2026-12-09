@@ -30,7 +30,7 @@ def test_contacts_list_supports_interest_filter() -> None:
     assert "+ اهتمام" in page
     assert "audienceInterestIds" in campaigns
     assert "الاهتمامات" in campaigns
-    assert "إظهار المحدد فقط" in campaigns
+    assert "المحدد فقط" in campaigns
 
 
 def test_segment_filters_include_interest_id() -> None:

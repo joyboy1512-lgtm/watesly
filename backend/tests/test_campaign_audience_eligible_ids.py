@@ -18,7 +18,7 @@ def test_preflight_returns_eligible_contact_ids() -> None:
     assert "applyEligibleAudienceOnly" in page
     assert "excelAudienceIds" in page
     assert "جمهور الحملة" in page
-    assert "دمج من Excel" in page
+    assert "إعادة دمج Excel" in page
 
 
 def test_contacts_list_supports_ids_filter_for_excel_lock() -> None:
@@ -29,5 +29,5 @@ def test_contacts_list_supports_ids_filter_for_excel_lock() -> None:
     assert 'ids: str | None = Query(None' in routes
     assert "contact_ids: list[UUID] | None = None" in contacts
     assert 'ids: chunk.join(",")' in page
-    assert "campaigns-audience-table" in page
-    assert "campaign-audience-sources" in page
+    assert "cw-table-wrap" in page
+    assert "cw-sources" in page

@@ -37,5 +37,5 @@ def test_campaign_sent_period_helpers_exist() -> None:
     assert "autoDndApplied" in page
     assert "تم استبعاد" in page
     assert "بسبب عدم الإزعاج" in page
-    assert "استبعد أُرسل لهم في الفترة" in page
+    assert "أُرسل لهم في الفترة" in page
     assert "إظهار زر «عدم الإزعاج» في الرسالة" in page
