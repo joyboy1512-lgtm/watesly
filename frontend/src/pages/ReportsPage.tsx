@@ -91,6 +91,45 @@ export default function ReportsPage() {
   useEffect(() => saveFilters(filters), [filters]);
 
   useEffect(() => {
+    const from = searchParams.get("from");
+    const to = searchParams.get("to");
+    const channel = searchParams.get("channel");
+    const team = searchParams.get("team");
+    const member = searchParams.get("member");
+    if (!from && !to && !channel && !team && !member) return;
+    setFilters((current) => {
+      const next = { ...current };
+      let changed = false;
+      if (from && to) {
+        const span = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+        const matched = span <= 1 ? "today" : span <= 7 ? "last7" : span <= 30 ? "last30" : span <= 90 ? "last90" : "custom";
+        const preset = searchParams.get("tab") === "campaigns" || matched === "custom" ? "custom" : matched;
+        if (current.preset !== preset || (preset === "custom" && (current.dateFrom !== from || current.dateTo !== to))) {
+          next.preset = preset;
+          next.dateFrom = preset === "custom" ? from : current.dateFrom;
+          next.dateTo = preset === "custom" ? to : current.dateTo;
+          changed = true;
+        }
+      }
+      if (searchParams.get("tab") !== "campaigns") {
+        if (channel && current.channelId !== channel) {
+          next.channelId = channel;
+          changed = true;
+        }
+        if (team && current.teamId !== team) {
+          next.teamId = team;
+          changed = true;
+        }
+        if (member && current.memberId !== member) {
+          next.memberId = member;
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }, [searchParams]);
+
+  useEffect(() => {
     const handle = window.setTimeout(() => {
       setFilters((current) => (current.campaignSearch === searchInput ? current : { ...current, campaignSearch: searchInput }));
     }, 400);

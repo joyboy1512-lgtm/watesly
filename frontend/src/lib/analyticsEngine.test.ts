@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAdvisor,
+  buildDocumentedInsights,
   forecastVolume,
   funnelConversions,
   honestPercent,
@@ -96,5 +97,38 @@ describe("advisor", () => {
     });
     expect(findings[0].id).toBe("waiting");
     expect(findings[1].id).toBe("sla");
+  });
+});
+
+describe("documented insights", () => {
+  it("ranks a measured change ahead of a live snapshot and keeps only three", () => {
+    const ranked = buildDocumentedInsights({
+      changes: periodChanges(
+        { messages_outbound: 140, messages_inbound: 20, conversations: 10, new_contacts: 0 },
+        { messages_outbound: 100, messages_inbound: 20, conversations: 10, new_contacts: 0 },
+        ["messages_outbound", "messages_inbound", "conversations", "new_contacts"]
+      ),
+      slaBreaches: 4,
+      waiting: 9,
+      delivery: { sent: 80, failed: 20, rate: 70 },
+      weakestRead: { id: "c1", name: "Spring", sent: 200, readRate: 22 },
+      sampleDays: 30
+    });
+    expect(ranked).toHaveLength(3);
+    expect(ranked.map((item) => item.id)).toEqual(["messages_outbound", "weakRead", "delivery"]);
+    expect(ranked.every((item) => item.quality === "measured")).toBe(true);
+    expect(ranked.find((item) => item.id === "weakRead")?.factor).toBe(true);
+  });
+
+  it("does not turn a missing baseline or a missing reply into an insight", () => {
+    const ranked = buildDocumentedInsights({
+      changes: periodChanges({ messages_outbound: 12 }, { messages_outbound: 0 }, ["messages_outbound"]),
+      slaBreaches: 0,
+      waiting: 0,
+      delivery: null,
+      weakestRead: null,
+      sampleDays: 2
+    });
+    expect(ranked).toEqual([]);
   });
 });

@@ -15,6 +15,7 @@ import {
 } from "../lib/analyticsHelpers";
 import {
   buildAdvisor,
+  buildDocumentedInsights,
   completedDays,
   dailyAnomalies,
   forecastVolume,
@@ -46,6 +47,7 @@ import {
   SalesView,
   TeamView
 } from "../components/analytics/AnalyticsViews";
+import { CampaignFocus, InsightStrip } from "../components/analytics/InsightStrip";
 import { Drawer, ExportMenu, Note } from "../components/reports/ReportsKit";
 import type { WhatsappReport } from "../components/reports/reportsData";
 import "../components/campaigns/campaigns.css";
@@ -335,6 +337,23 @@ export default function AnalyticsPage() {
       : null;
   const outbound = overview.data?.current.messages_outbound ?? 0;
   const inbound = overview.data?.current.messages_inbound ?? 0;
+  const weakestRead = useMemo(() => {
+    const rows = (readList.data?.items ?? []).map(sampleOf).filter((row) => row.sent >= 30 && row.readRate != null);
+    return [...rows].sort((a, b) => (a.readRate ?? 0) - (b.readRate ?? 0) || b.sent - a.sent)[0] ?? null;
+  }, [readList.data]);
+  const documented = useMemo(
+    () =>
+      buildDocumentedInsights({
+        changes,
+        slaBreaches: overview.data?.sla.sla_breaches_open ?? null,
+        waiting: overview.data?.live.waiting_team_reply ?? null,
+        delivery: campSummary.data ? { sent: campSummary.data.sent, failed: campSummary.data.failed, rate: campSummary.data.delivery_rate } : null,
+        weakestRead: weakestRead ? { id: weakestRead.id, name: weakestRead.name, sent: weakestRead.sent, readRate: weakestRead.readRate } : null,
+        sampleDays: done.length
+      }),
+    [campSummary.data, changes, done.length, overview.data, weakestRead]
+  );
+
   const findings = useMemo(
     () =>
       buildAdvisor({
@@ -415,7 +434,7 @@ export default function AnalyticsPage() {
               <CIcon name="refresh" size={16} />
               <span className="cmp-btn-text">{t("analyticsUi.refresh")}</span>
             </button>
-            <Link to="/reports" className="cmp-btn cmp-btn-ghost">
+            <Link to={searchParams.get("campaign") ? `/reports?tab=campaigns&view=results&campaign=${searchParams.get("campaign")}&from=${range.from}&to=${range.to}` : `/reports?from=${range.from}&to=${range.to}${channelId ? `&channel=${channelId}` : ""}${teamId ? `&team=${teamId}` : ""}${memberId ? `&member=${memberId}` : ""}`} className="cmp-btn cmp-btn-ghost">
               <CIcon name="report" size={16} />
               <span className="cmp-btn-text">{t("analyticsUi.reports")}</span>
             </Link>
@@ -492,6 +511,27 @@ export default function AnalyticsPage() {
           </div>
         )}
 
+        {(tab.id === "overview" || tab.id === "campaigns" || tab.id === "service") && (
+          <InsightStrip
+            insights={documented}
+            timeZone={timeZone}
+            days={days}
+            channelId={channelId}
+            teamId={teamId}
+            memberId={memberId}
+            evidence={{
+              period: `${range.from} – ${range.to}`,
+              previous: t("analyticsUi.days", { count: days }),
+              channel: depth.data?.options.channels.find((item) => item.id === channelId)?.name ?? t("analyticsUi.documented.all"),
+              team: depth.data?.options.teams.find((item) => item.id === teamId)?.name ?? t("analyticsUi.documented.all"),
+              hours: windows.hours.length ? windows.hours.map((hour) => `${hour}:00`).join(", ") : t("analyticsUi.documented.none"),
+              sample: String(done.length || t("analyticsUi.documented.none"))
+            }}
+          />
+        )}
+        {tab.id === "campaigns" && searchParams.get("campaign") && (
+          <CampaignFocus id={searchParams.get("campaign") ?? ""} from={range.from} to={range.to} days={days} timeZone={timeZone} />
+        )}
         <div className="rp-body">{body}</div>
       </div>
       {selected && (

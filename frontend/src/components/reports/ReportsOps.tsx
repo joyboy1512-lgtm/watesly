@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { percentChange, resolveRange, rollingPresetForDays, type ContactRow } from "../../lib/reportsHelpers";
+import { percentChange, resolveRange, rollingPresetForDays, type ContactRow, type ReportFilters } from "../../lib/reportsHelpers";
 import { campaignAnalyticsApi, campaignKeys } from "../campaigns/campaignAnalytics";
 import { CIcon } from "../campaigns/CampaignIcons";
 import { formatDateTime, formatNumber, formatRate } from "../campaigns/campaignUi";
@@ -40,6 +40,19 @@ import {
   type ViewProps,
   type WhatsappReport
 } from "./reportsData";
+import { ReportFlow } from "./ReportFlow";
+
+function serviceAnalyticsHref(filters: ReportFilters, timeZone: string, tab: string, view?: string) {
+  const range = resolveRange(filters, timeZone);
+  const params = new URLSearchParams({ tab });
+  if (view) params.set("view", view);
+  if (range.from) params.set("from", range.from);
+  if (range.to) params.set("to", range.to);
+  if (filters.channelId) params.set("channel", filters.channelId);
+  if (filters.teamId) params.set("team", filters.teamId);
+  if (filters.memberId) params.set("member", filters.memberId);
+  return `/analytics?${params.toString()}`;
+}
 
 function useRoleLabel() {
   const { t } = useTranslation();
@@ -105,6 +118,15 @@ export function OverviewView({ days, filters, timeZone, perms, goTo, onTimeZone 
 
   return (
     <div className="rp-view">
+      <ReportFlow
+        days={days}
+        filters={filters}
+        timeZone={timeZone}
+        perms={perms}
+        analyzeHref={serviceAnalyticsHref(filters, timeZone, "service", "conversations")}
+        analyzeLabel={t("reportsUi.flow.analyzeConversations")}
+      />
+      <Note>{t("reportsUi.flow.snapshotNote")}</Note>
       <KpiGrid columns={4}>
         <Kpi icon="reply" tone="teal" label={o("conversationsInPeriod")} tip={o("conversationsInPeriodTip")} value={conv?.created_in_period} loading={loadingConv} delta={periodConvDelta} onClick={() => goTo("conversations", "status")} />
         <Kpi icon="open" tone="blue" label={o("open")} tip={o("openTip")} value={conv?.open} loading={loadingConv} onClick={() => goTo("conversations", "status")} />
@@ -274,7 +296,7 @@ function ChannelMiniList({ report, loading }: { report?: WhatsappReport; loading
   );
 }
 
-export function ConversationsStatusView({ days, filters, timeZone, goTo }: ViewProps) {
+export function ConversationsStatusView({ days, filters, timeZone, perms, goTo }: ViewProps) {
   const { t } = useTranslation();
   const c = (key: string, opts?: Record<string, unknown>) => t(`reportsUi.conversations.${key}`, opts);
   const o = (key: string, opts?: Record<string, unknown>) => t(`reportsUi.overview.${key}`, opts);
@@ -298,6 +320,14 @@ export function ConversationsStatusView({ days, filters, timeZone, goTo }: ViewP
 
   return (
     <div className="rp-view">
+      <ReportFlow
+        days={days}
+        filters={filters}
+        timeZone={timeZone}
+        perms={perms}
+        analyzeHref={serviceAnalyticsHref(filters, timeZone, "service", "conversations")}
+        analyzeLabel={t("reportsUi.flow.analyzeConversations")}
+      />
       <KpiGrid columns={4}>
         <Kpi icon="reply" tone="teal" label={o("conversationsInPeriod")} tip={o("conversationsInPeriodTip")} value={s?.created_in_period} loading={report.isLoading} />
         <Kpi icon="open" tone="blue" label={o("open")} tip={o("openTip")} value={s?.open} loading={report.isLoading} />
@@ -473,7 +503,7 @@ export function EngagementView({ days }: ViewProps) {
   );
 }
 
-export function AgentsView({ days, filters, timeZone }: ViewProps) {
+export function AgentsView({ days, filters, timeZone, perms }: ViewProps) {
   const { t } = useTranslation();
   const a = (key: string, opts?: Record<string, unknown>) => t(`reportsUi.agents.${key}`, opts);
   const roleLabel = useRoleLabel();
@@ -500,6 +530,14 @@ export function AgentsView({ days, filters, timeZone }: ViewProps) {
 
   return (
     <div className="rp-view">
+      <ReportFlow
+        days={days}
+        filters={filters}
+        timeZone={timeZone}
+        perms={perms}
+        analyzeHref={serviceAnalyticsHref(filters, timeZone, "service", "team")}
+        analyzeLabel={t("reportsUi.flow.analyzeTeam")}
+      />
       <KpiGrid columns={5}>
         <Kpi icon="clock" tone="purple" label={a("firstResponse")} tip={t("reportsUi.overview.firstResponseTip")} value={s ? s.first_response_avg_minutes : undefined} display={formatMinutes} loading={report.isLoading} />
         <Kpi icon="flag" tone="slate" label={a("resolution")} tip={t("reportsUi.overview.resolutionTip")} value={s ? s.resolution_avg_minutes : undefined} display={formatMinutes} loading={report.isLoading} />
@@ -626,7 +664,7 @@ export function AuditView({ days }: ViewProps) {
   );
 }
 
-export function TeamsView({ days, filters, timeZone }: ViewProps) {
+export function TeamsView({ days, filters, timeZone, perms }: ViewProps) {
   const { t } = useTranslation();
   const tm = (key: string) => t(`reportsUi.teams.${key}`);
   const scoped = useMemo(() => scopeParams(filters, days, timeZone), [filters, days, timeZone]);
@@ -636,8 +674,20 @@ export function TeamsView({ days, filters, timeZone }: ViewProps) {
   const loading = report.isLoading;
 
   if (report.isError) return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
+  const flow = (
+    <ReportFlow
+      days={days}
+      filters={filters}
+      timeZone={timeZone}
+      perms={perms}
+      analyzeHref={serviceAnalyticsHref(filters, timeZone, "service", "team")}
+      analyzeLabel={t("reportsUi.flow.analyzeTeam")}
+    />
+  );
   if (!loading && !derived.length) {
     return (
+      <div className="rp-view">
+        {flow}
       <EmptyState
         icon="users"
         title={tm("noTeams")}
@@ -647,6 +697,7 @@ export function TeamsView({ days, filters, timeZone }: ViewProps) {
           </Link>
         }
       />
+      </div>
     );
   }
 
@@ -660,6 +711,7 @@ export function TeamsView({ days, filters, timeZone }: ViewProps) {
 
   return (
     <div className="rp-view">
+      {flow}
       <KpiGrid columns={4}>
         <Kpi icon="users" tone="teal" label={tm("teams")} value={loading ? undefined : derived.length} loading={loading} />
         <Kpi icon="user" tone="cyan" label={tm("members")} value={loading ? undefined : new Set(derived.flatMap((team) => team.members.map((m) => m.membership_id))).size} loading={loading} />
