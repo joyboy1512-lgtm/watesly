@@ -366,8 +366,15 @@ async def send_conversation_text(
 
     rendered_text = render_template(payload.text, build_contact_context(contact))
 
-    # Web Chat has no Meta 24h template window.
-    if channel_type != ChannelType.WEB_CHAT:
+    # WhatsApp, Instagram, and Messenger keep Meta's 24-hour window.
+    if channel_type not in {
+        ChannelType.WEB_CHAT,
+        ChannelType.TELEGRAM,
+        ChannelType.TIKTOK,
+        ChannelType.VIBER,
+        ChannelType.LINE,
+        ChannelType.WECHAT,
+    }:
         last_inbound = await get_last_inbound_for_conversation(db, conversation_id)
         window = compute_service_window(last_inbound)
         if window["requires_template"]:
@@ -414,6 +421,25 @@ async def send_conversation_text(
                 to=contact.external_address,
                 text=rendered_text,
                 record_mac=True,
+            )
+        elif channel_type in {
+            ChannelType.TELEGRAM,
+            ChannelType.TIKTOK,
+            ChannelType.VIBER,
+            ChannelType.LINE,
+            ChannelType.WECHAT,
+        }:
+            from app.services.messaging_connect import send_messaging_text
+
+            if channel is None:
+                raise HTTPException(status_code=400, detail="Conversation channel is not connected")
+            message = await send_messaging_text(
+                db,
+                account_id=context.account_id,
+                channel=channel,
+                contact=contact,
+                conversation=conversation,
+                text=rendered_text,
             )
         elif channel_type == ChannelType.WEB_CHAT:
             if channel is None:

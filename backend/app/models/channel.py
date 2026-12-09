@@ -12,6 +12,10 @@ from app.db.base import Base, SoftDeleteMixin, TimestampMixin, UUIDPrimaryKeyMix
 class ChannelType(StrEnum):
     WHATSAPP = "whatsapp"
     TELEGRAM = "telegram"
+    TIKTOK = "tiktok"
+    VIBER = "viber"
+    LINE = "line"
+    WECHAT = "wechat"
     INSTAGRAM = "instagram"
     MESSENGER = "messenger"
     EMAIL = "email"

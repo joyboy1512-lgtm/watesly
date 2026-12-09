@@ -29,11 +29,18 @@ type Organization = { id: string; name: string };
 type CatalogStep = "list" | "catalog" | "form";
 
 const CATALOG = [
-  { type: "whatsapp", group: "business", popular: true, title: "واتساب للأعمال", detail: "اربط رقم واتساب عبر منصة الأعمال لخدمة عملائك من واتسلي.", action: "ربط" },
-  { type: "instagram", group: "business", popular: false, title: "إنستغرام", detail: "اربط حساب النشاط التجاري لاستقبال الرسائل الخاصة والرد عليها من الوارد.", action: "ربط" },
-  { type: "messenger", group: "business", popular: false, title: "ماسنجر", detail: "اربط صفحة فيسبوك لإدارة رسائلها من صندوق وارد واتسلي.", action: "ربط" },
-  { type: "web_chat", group: "live", popular: false, title: "دردشة الموقع", detail: "أضف نافذة محادثة إلى موقعك ليستطيع الزائر مراسلتك مباشرة.", action: "ربط" }
+  { type: "whatsapp", group: "business", badge: "popular", title: "واتساب للأعمال", detail: "اربط رقم واتساب عبر منصة الأعمال لخدمة عملائك من واتسلي.", action: "ربط" },
+  { type: "tiktok", group: "business", badge: "beta", title: "تيك توك", detail: "اربط رسائل تيك توك للأعمال ليتواصل عملاؤك معك من الوارد.", action: "ربط" },
+  { type: "messenger", group: "business", badge: "popular", title: "ماسنجر", detail: "اربط صفحة فيسبوك لإدارة رسائلها من صندوق وارد واتسلي.", action: "ربط" },
+  { type: "instagram", group: "business", badge: "", title: "إنستغرام", detail: "اربط حساب النشاط التجاري لاستقبال الرسائل الخاصة والرد عليها من الوارد.", action: "ربط" },
+  { type: "telegram", group: "business", badge: "", title: "تيليجرام", detail: "اربط بوت تيليجرام ليصل الدعم الفوري إلى صندوق الوارد.", action: "ربط" },
+  { type: "viber", group: "business", badge: "", title: "فايبر", detail: "اربط بوت فايبر لتمكين دعم العملاء والرد عليهم من واتسلي.", action: "ربط" },
+  { type: "line", group: "business", badge: "", title: "LINE", detail: "اربط حساب LINE الرسمي للرد على عملائك في الوقت المناسب.", action: "ربط" },
+  { type: "wechat", group: "business", badge: "", title: "وي تشات", detail: "اربط حساب خدمة وي تشات لاستقبال رسائل العملاء والرد عليها.", action: "ربط" },
+  { type: "web_chat", group: "live", badge: "", title: "دردشة الموقع", detail: "أضف نافذة محادثة إلى موقعك ليستطيع الزائر مراسلتك مباشرة.", action: "ربط" }
 ] as const;
+
+const MESSAGING_TYPES = new Set(["telegram", "tiktok", "viber", "line", "wechat"]);
 
 const CATALOG_FILTERS = [
   { id: "all", label: "الكل" },
@@ -46,6 +53,48 @@ const CATALOG_FILTERS = [
 
 function CatalogMark({ type }: { type: (typeof CATALOG)[number]["type"] }) {
   if (type === "whatsapp") return <WhatsAppBrandMark size={36} title="واتساب" />;
+  if (type === "tiktok") {
+    return (
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="12" fill="#111" />
+        <path fill="#25f4ee" d="M14 6.2c.6 1.3 1.6 2.2 3 2.6v2.1a5.4 5.4 0 0 1-3-1.1v4.7a4.5 4.5 0 1 1-4.5-4.5c.2 0 .5 0 .7.1v2.2a2.3 2.3 0 1 0 1.6 2.2V6.2H14Z" />
+        <path fill="#fe2c55" d="M14.4 6.5c.6 1.2 1.5 2.1 2.8 2.5v1.7a5 5 0 0 1-2.6-.9v4.6a4.2 4.2 0 1 1-4.2-4.2c.2 0 .4 0 .6.1v1.9a2.1 2.1 0 1 0 1.5 2V6.5h1.9Z" />
+      </svg>
+    );
+  }
+  if (type === "telegram") {
+    return (
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="12" fill="#2aa1d8" />
+        <path fill="#fff" d="M6.2 11.7 16.8 7.6c.5-.2.9.1.8.7l-1.8 8.4c-.1.5-.5.6-.9.4l-2.6-1.9-1.3 1.2c-.1.1-.3.2-.5.2l.2-2.6 4.7-4.3-5.8 3.6-2.2-.7c-.5-.1-.5-.5.2-.7Z" />
+      </svg>
+    );
+  }
+  if (type === "viber") {
+    return (
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="12" fill="#7360f2" />
+        <path fill="#fff" d="M8.2 7.2h2.2l.7 2.2-1.3 1.1a7.2 7.2 0 0 0 3.7 3.7l1.1-1.3 2.2.7v2.2c0 .6-.5 1.1-1.2 1A8.6 8.6 0 0 1 7.2 8.4c-.1-.7.4-1.2 1-1.2Z" />
+      </svg>
+    );
+  }
+  if (type === "line") {
+    return (
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="12" fill="#06c755" />
+        <path fill="#fff" d="M7.2 8.2h9.6v5.4c0 .7-.6 1.3-1.3 1.3H11l-2.1 1.6v-1.6H8.5c-.7 0-1.3-.6-1.3-1.3V8.2Z" />
+      </svg>
+    );
+  }
+  if (type === "wechat") {
+    return (
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="12" fill="#2dc100" />
+        <circle cx="9" cy="11" r="3.2" fill="#fff" />
+        <circle cx="14.2" cy="13.2" r="2.6" fill="#e9ffe4" />
+      </svg>
+    );
+  }
   if (type === "instagram") {
     return (
       <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">
@@ -78,7 +127,7 @@ function CatalogMark({ type }: { type: (typeof CATALOG)[number]["type"] }) {
   );
 }
 
-function resumeConnect(channel: ChannelRow): { href: string } | { run: "widget" } | null {
+function resumeConnect(channel: ChannelRow): { href: string } | { run: "widget" | "messaging" } | null {
   if (channel.channel_type === "whatsapp" && !channel.whatsapp_phone) {
     return { href: `/whatsapp-connect?channel=${channel.channel_id}` };
   }
@@ -87,6 +136,7 @@ function resumeConnect(channel: ChannelRow): { href: string } | { run: "widget" 
     return { href: `/${path}?channel=${channel.channel_id}` };
   }
   if (channel.channel_type === "web_chat" && channel.channel_status === "pending") return { run: "widget" };
+  if (MESSAGING_TYPES.has(channel.channel_type) && channel.channel_status !== "active") return { run: "messaging" };
   return null;
 }
 
@@ -114,6 +164,11 @@ export default function ChannelsPage() {
   const [accessToken, setAccessToken] = useState("");
   const [pageId, setPageId] = useState("");
   const [igUserId, setIgUserId] = useState("");
+  const [appId, setAppId] = useState("");
+  const [appSecret, setAppSecret] = useState("");
+  const [readinessDetail, setReadinessDetail] = useState("");
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [verifyToken, setVerifyToken] = useState("");
 
   const profile = useQuery({
     queryKey: ["current-user"],
@@ -195,6 +250,18 @@ export default function ChannelsPage() {
       toastStore.getState().show("أكمل معرف الصفحة ورمز الوصول قبل الحفظ.", "error");
       return;
     }
+    if ((type === "telegram" || type === "viber" || type === "tiktok") && !accessToken.trim()) {
+      toastStore.getState().show("أدخل رمز الربط قبل الحفظ.", "error");
+      return;
+    }
+    if (type === "line" && (!accessToken.trim() || !appSecret.trim())) {
+      toastStore.getState().show("أدخل رمز قناة LINE وسر القناة.", "error");
+      return;
+    }
+    if (type === "wechat" && (!appId.trim() || !appSecret.trim())) {
+      toastStore.getState().show("أدخل معرف تطبيق وي تشات وسرّه.", "error");
+      return;
+    }
     setCreating(true);
     try {
       let channelId = createdId;
@@ -233,6 +300,17 @@ export default function ChannelsPage() {
           page_id: pageId.trim(),
           access_token: accessToken.trim()
         });
+      } else if (MESSAGING_TYPES.has(type)) {
+        const connected = await api.post<{ ready: boolean; readiness_detail: string | null; webhook_url: string; verify_token: string | null }>("/messaging/accounts", {
+          channel_id: channelId,
+          provider: type,
+          access_token: accessToken.trim() || null,
+          app_id: appId.trim() || null,
+          app_secret: appSecret.trim() || null
+        });
+        setReadinessDetail(connected.data.readiness_detail ?? "");
+        setWebhookUrl(connected.data.webhook_url);
+        setVerifyToken(connected.data.verify_token ?? "");
       }
       await Promise.all([
         client.invalidateQueries({ queryKey: ["channels"] }),
@@ -325,6 +403,11 @@ export default function ChannelsPage() {
     setAccessToken("");
     setPageId("");
     setIgUserId("");
+    setAppId("");
+    setAppSecret("");
+    setReadinessDetail("");
+    setWebhookUrl("");
+    setVerifyToken("");
     setName("");
     if (!organizationId && organizations.data?.length === 1) setOrganizationId(organizations.data[0].id);
     setStep("form");
@@ -338,6 +421,22 @@ export default function ChannelsPage() {
         return client.invalidateQueries({ queryKey: ["channels-usage-board"] });
       })
       .catch((error) => toastStore.getState().show(formatApiError(error), "error"));
+  }
+
+  function openExisting(channel: ChannelRow) {
+    setType(channel.channel_type);
+    setName(channel.channel_name);
+    setOrganizationId(channel.organization_id);
+    setCreatedId(channel.channel_id);
+    setSaved(false);
+    setSavedToken("");
+    setAccessToken("");
+    setAppId("");
+    setAppSecret("");
+    setReadinessDetail("");
+    setWebhookUrl("");
+    setVerifyToken("");
+    setStep("form");
   }
 
   const catalogTitle = CATALOG.find((item) => item.type === type)?.title ?? "القناة";
@@ -392,7 +491,8 @@ export default function ChannelsPage() {
               <article key={item.type} className={`ch-catalog-card is-${item.type}`}>
                 <div className="ch-catalog-top">
                   <div>
-                    {item.popular && <span className="ch-catalog-badge">الأكثر استخدامًا</span>}
+                    {item.badge === "popular" && <span className="ch-catalog-badge">الأكثر استخدامًا</span>}
+                    {item.badge === "beta" && <span className="ch-catalog-badge is-beta">تجريبي</span>}
                     <h3>{item.title}</h3>
                   </div>
                   <CatalogMark type={item.type} />
@@ -417,6 +517,9 @@ export default function ChannelsPage() {
               <h2>تم حفظ {catalogTitle}</h2>
               <p>{name} أصبحت ضمن قنواتي.</p>
               {type === "web_chat" && savedToken && <p dir="ltr">رمز الودجت: {savedToken}</p>}
+              {readinessDetail && <p>{readinessDetail}</p>}
+              {webhookUrl && <p dir="ltr">Webhook: {webhookUrl}</p>}
+              {verifyToken && <p dir="ltr">Verify token: {verifyToken}</p>}
               <button type="button" className="cmp-btn cmp-btn-primary" onClick={() => setStep("list")}>العودة إلى قنواتي</button>
             </div>
           ) : (
@@ -449,10 +552,19 @@ export default function ChannelsPage() {
                 {type === "instagram" && (
                   <label><span>معرف حساب إنستغرام</span><input value={igUserId} onChange={(e) => setIgUserId(e.target.value)} dir="ltr" placeholder="يُكتشف تلقائيًا إن تُرك فارغًا" /></label>
                 )}
+                {type === "tiktok" && (
+                  <label><span>معرف النشاط التجاري</span><input value={appId} onChange={(e) => setAppId(e.target.value)} dir="ltr" placeholder="مطلوب للرد من الوارد" /></label>
+                )}
+                {type === "wechat" && (
+                  <label><span>معرف التطبيق</span><input value={appId} onChange={(e) => setAppId(e.target.value)} dir="ltr" required /></label>
+                )}
+                {(type === "line" || type === "wechat") && (
+                  <label><span>{type === "line" ? "سر القناة" : "سر التطبيق"}</span><input value={appSecret} onChange={(e) => setAppSecret(e.target.value)} dir="ltr" required /></label>
+                )}
               </div>
-              {type !== "web_chat" && (
+              {type !== "web_chat" && type !== "wechat" && (
                 <label>
-                  <span>رمز الوصول</span>
+                  <span>{type === "telegram" ? "رمز البوت" : type === "viber" ? "رمز المصادقة" : type === "line" ? "رمز القناة" : "رمز الوصول"}</span>
                   <textarea value={accessToken} onChange={(e) => setAccessToken(e.target.value)} dir="ltr" rows={4} required />
                 </label>
               )}
@@ -659,7 +771,9 @@ export default function ChannelsPage() {
                       {canManage && (() => {
                         const resume = resumeConnect(item);
                         if (resume && "href" in resume) return <Link to={resume.href} className="cmp-btn cmp-btn-sm cmp-btn-primary">إكمال الربط</Link>;
+                        if (resume?.run === "messaging") return <button type="button" className="cmp-btn cmp-btn-sm cmp-btn-primary" onClick={() => openExisting(item)}>إكمال الربط</button>;
                         if (resume) return <button type="button" className="cmp-btn cmp-btn-sm cmp-btn-primary" onClick={() => activateWidget(item.channel_id)}>إكمال الربط</button>;
+                        if (MESSAGING_TYPES.has(item.channel_type)) return <button type="button" className="secondary-button" onClick={() => openExisting(item)}>إعادة الفحص</button>;
                         if (item.channel_type === "whatsapp" && item.whatsapp_phone) {
                           return <Link to={`/whatsapp-connect?channel=${item.channel_id}`} className="secondary-button">الربط</Link>;
                         }
