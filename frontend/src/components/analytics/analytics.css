@@ -1,5 +1,7 @@
 /* Analytics — analysis layer on the Campaigns and Reports tokens. */
 .an { gap: 14px; }
+.an .rp-filters { flex-wrap: wrap; }
+.an .rp-filters input[type="date"] { border: 0; background: transparent; color: inherit; font: inherit; }
 .an-section { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); }
 .an-questions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .an-questions .an-finding { margin-top: 8px; }

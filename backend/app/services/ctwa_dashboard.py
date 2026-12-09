@@ -19,8 +19,12 @@ async def get_ctwa_dashboard(
     *,
     account_id: UUID,
     days: int = 30,
+    channel_id: UUID | None = None,
 ) -> dict:
     since = datetime.now(UTC) - timedelta(days=max(1, min(days, 365)))
+    contact_channel = []
+    if channel_id is not None:
+        contact_channel.append(Contact.channel_id == channel_id)
 
     ctwa_contacts = (
         await db.execute(
@@ -29,6 +33,7 @@ async def get_ctwa_dashboard(
                 Contact.deleted_at.is_(None),
                 Contact.referral_json.isnot(None),
                 Contact.created_at >= since,
+                *contact_channel,
             )
         )
     ).scalar_one() or 0
@@ -41,6 +46,7 @@ async def get_ctwa_dashboard(
                 Contact.deleted_at.is_(None),
                 Contact.utm_source.isnot(None),
                 Contact.created_at >= since,
+                *contact_channel,
             )
             .group_by(Contact.utm_source)
             .order_by(func.count(Contact.id).desc())
@@ -56,6 +62,7 @@ async def get_ctwa_dashboard(
                 Contact.deleted_at.is_(None),
                 Contact.utm_campaign.isnot(None),
                 Contact.created_at >= since,
+                *contact_channel,
             )
             .group_by(Contact.utm_campaign)
             .order_by(func.count(Contact.id).desc())
@@ -81,7 +88,7 @@ async def get_ctwa_dashboard(
             .join(TrackedLink, TrackedLink.id == LinkClick.tracked_link_id)
             .where(
                 TrackedLink.account_id == account_id,
-                LinkClick.clicked_at >= since,
+                LinkClick.created_at >= since,
             )
         )
     ) or 0
@@ -94,6 +101,7 @@ async def get_ctwa_dashboard(
                 Deal.account_id == account_id,
                 Contact.referral_json.isnot(None),
                 Deal.created_at >= since,
+                *contact_channel,
             )
         )
     ).scalar_one() or 0
@@ -105,6 +113,7 @@ async def get_ctwa_dashboard(
             .where(
                 Campaign.account_id == account_id,
                 Contact.created_at >= since,
+                *contact_channel,
             )
             .group_by(Campaign.id, Campaign.name)
             .order_by(func.count(Contact.id).desc())

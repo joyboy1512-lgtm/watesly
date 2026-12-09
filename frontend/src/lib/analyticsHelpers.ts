@@ -96,7 +96,35 @@ export type AnalyticsInsight = {
   code: string;
   title: string;
   message: string;
+  title_key?: string;
+  message_key?: string;
+  params?: Record<string, string | number>;
   action_path: string | null;
+};
+
+export type DepthOption = { id: string; name: string; whatsapp_account_id?: string | null; phone?: string | null; user_id?: string };
+
+export type AnalyticsDepth = {
+  reply_rate: number | null;
+  outbound_conversations: number;
+  replied_conversations: number;
+  link_clicks: number;
+  link_clicks_scoped: boolean;
+  failure_reasons: { code: string; count: number }[];
+  delivery_by_number: { phone: string; name: string | null; sent: number; delivered: number; read: number; failed: number; delivery_rate: number | null }[];
+  wait_by_hour: { hour: number; average_minutes: number | null; samples: number }[];
+  reopens: number;
+  transfers: number;
+  topics: { code: string; count: number }[];
+  complaints: number;
+  questions: number;
+  repeated_questions: { text: string; count: number }[];
+  tone: { enabled: boolean; estimate: boolean; method: string; positive: number; frustrated: number; urgent: number; neutral: number };
+  ai: { decisions: number; by_outcome: { outcome: string; count: number }[]; prompt_tokens: number | null; completion_tokens: number | null; cost: number | null; cost_recorded: boolean };
+  purchases: { available: boolean; orders: number; contacts: number; value: number; currency: string | null; segments: { code: string; contacts: number }[] };
+  campaign_return: { won_value: number; purchase_value: number; cost: number | null; roi: number | null; cost_recorded: boolean };
+  teams: { id: string | null; name: string; members: number; open_conversations: number; closed_conversations: number; deals_won: number }[];
+  options: { channels: DepthOption[]; teams: DepthOption[]; members: DepthOption[] };
 };
 
 export const STAGE_LABELS: Record<string, string> = {

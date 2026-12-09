@@ -236,3 +236,40 @@ async def get_channel_usage_board(
         billing_period_end=period_end,
         channels=items,
     )
+
+
+async def get_channel_stats(db: AsyncSession, account_id: UUID) -> list[dict]:
+    """Channel rows the analytics dashboard compares. Keys match that caller."""
+    board = await get_channel_usage_board(db, account_id=account_id)
+    org_ids = {item.organization_id for item in board.channels}
+    org_names: dict = {}
+    if org_ids:
+        org_rows = list(
+            (
+                await db.execute(select(Organization.id, Organization.name).where(Organization.id.in_(org_ids)))
+            ).all()
+        )
+        org_names = {row.id: row.name for row in org_rows}
+    wa_rows = list(
+        (
+            await db.execute(
+                select(WhatsAppAccount.channel_id, WhatsAppAccount.quality_rating).where(
+                    WhatsAppAccount.account_id == account_id
+                )
+            )
+        ).all()
+    )
+    quality = {row.channel_id: row.quality_rating for row in wa_rows}
+    stats = []
+    for item in board.channels:
+        status = item.channel_status
+        stats.append({
+            "channel_id": item.channel_id,
+            "channel_name": item.channel_name,
+            "channel_status": status.value if hasattr(status, "value") else str(status),
+            "mac_count": item.mac_count,
+            "mac_cycle_month": item.cycle_month,
+            "organization_name": org_names.get(item.organization_id),
+            "quality_rating": quality.get(item.channel_id),
+        })
+    return stats

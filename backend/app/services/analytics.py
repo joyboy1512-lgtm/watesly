@@ -1,14 +1,15 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import case, extract, func, select
+from sqlalchemy import case, extract, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.campaign import Campaign
-from app.models.campaign_recipient import CampaignRecipient, CampaignRecipientStatus
+from app.models.campaign_recipient import CampaignRecipient
 from app.models.contact import Contact
 from app.models.conversation import Conversation, ConversationStatus
 from app.models.conversation_rating import ConversationRating
@@ -17,6 +18,8 @@ from app.models.membership import Membership
 from app.models.message import Message, MessageDirection
 from app.models.monthly_active_contact import MonthlyActiveContact
 from app.models.channel import Channel
+from app.models.whatsapp_account import WhatsAppAccount
+from app.services.analytics_metrics import percent_change, rate, tally_statuses
 
 SLA_FIRST_RESPONSE_MINUTES = 15
 SLA_RESOLUTION_MINUTES = 240
@@ -24,9 +27,7 @@ DEAL_STAGES = ("lead", "qualified", "proposal", "won", "lost")
 
 
 def _pct_change(current: float | int, previous: float | int) -> float | None:
-    if previous == 0:
-        return None if current == 0 else 100.0
-    return round((current - previous) / previous * 100, 1)
+    return percent_change(current, previous)
 
 
 def _period_bounds(days: int) -> tuple[datetime, datetime, datetime]:
@@ -36,8 +37,91 @@ def _period_bounds(days: int) -> tuple[datetime, datetime, datetime]:
     return since, prev_since, now
 
 
-async def agent_performance(db: AsyncSession, *, account_id: UUID, days: int = 30) -> list[dict]:
-    since, _, _ = _period_bounds(days)
+@dataclass
+class ReportScope:
+    days: int
+    since: datetime
+    until: datetime
+    prev_since: datetime
+    channel_id: UUID | None = None
+    membership_ids: list[UUID] | None = None
+    user_ids: list[UUID] | None = None
+
+
+def build_scope(
+    days: int,
+    *,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    channel_id: UUID | None = None,
+    membership_ids: list[UUID] | None = None,
+    user_ids: list[UUID] | None = None,
+) -> ReportScope:
+    if date_from is not None and date_to is not None and date_to > date_from:
+        span = date_to - date_from
+        length_days = max(1, min(365, round(span.total_seconds() / 86400) or 1))
+        return ReportScope(
+            days=length_days,
+            since=date_from,
+            until=date_to,
+            prev_since=date_from - span,
+            channel_id=channel_id,
+            membership_ids=membership_ids,
+            user_ids=user_ids,
+        )
+    since, prev_since, until = _period_bounds(days)
+    return ReportScope(
+        days=days,
+        since=since,
+        until=until,
+        prev_since=prev_since,
+        channel_id=channel_id,
+        membership_ids=membership_ids,
+        user_ids=user_ids,
+    )
+
+
+def _window(days: int, scope: ReportScope | None) -> tuple[datetime, datetime, datetime]:
+    if scope is None:
+        return _period_bounds(days)
+    return scope.since, scope.prev_since, scope.until
+
+
+def _membership_clause(column, scope: ReportScope | None):
+    if scope is None or scope.membership_ids is None:
+        return None
+    if not scope.membership_ids:
+        return false()
+    return column.in_(scope.membership_ids)
+
+
+def _channel_clause(column, scope: ReportScope | None):
+    if scope is None or scope.channel_id is None:
+        return None
+    return column == scope.channel_id
+
+
+def _with_scope(clauses: list, scope: ReportScope | None, *, channel_column=None, membership_column=None) -> list:
+    extra = []
+    if channel_column is not None:
+        clause = _channel_clause(channel_column, scope)
+        if clause is not None:
+            extra.append(clause)
+    if membership_column is not None:
+        clause = _membership_clause(membership_column, scope)
+        if clause is not None:
+            extra.append(clause)
+    return [*clauses, *extra]
+
+
+async def agent_performance(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> list[dict]:
+    since, _, _ = _window(days, scope)
     members = list(
         (
             await db.execute(
@@ -47,15 +131,24 @@ async def agent_performance(db: AsyncSession, *, account_id: UUID, days: int = 3
             )
         ).scalars().all()
     )
+    if scope is not None and scope.membership_ids is not None:
+        allowed = set(scope.membership_ids)
+        members = [member for member in members if member.id in allowed]
     results = []
     for member in members:
         open_count = int(
             (await db.scalar(
                 select(func.count(Conversation.id)).where(
-                    Conversation.account_id == account_id,
-                    Conversation.assigned_membership_id == member.id,
-                    Conversation.status == ConversationStatus.OPEN,
-                    Conversation.deleted_at.is_(None),
+                    *_with_scope(
+                        [
+                            Conversation.account_id == account_id,
+                            Conversation.assigned_membership_id == member.id,
+                            Conversation.status == ConversationStatus.OPEN,
+                            Conversation.deleted_at.is_(None),
+                        ],
+                        scope,
+                        channel_column=Conversation.channel_id,
+                    )
                 )
             ))
             or 0
@@ -63,10 +156,16 @@ async def agent_performance(db: AsyncSession, *, account_id: UUID, days: int = 3
         closed = int(
             (await db.scalar(
                 select(func.count(Conversation.id)).where(
-                    Conversation.account_id == account_id,
-                    Conversation.assigned_membership_id == member.id,
-                    Conversation.status == ConversationStatus.CLOSED,
-                    Conversation.closed_at >= since,
+                    *_with_scope(
+                        [
+                            Conversation.account_id == account_id,
+                            Conversation.assigned_membership_id == member.id,
+                            Conversation.status == ConversationStatus.CLOSED,
+                            Conversation.closed_at >= since,
+                        ],
+                        scope,
+                        channel_column=Conversation.channel_id,
+                    )
                 )
             ))
             or 0
@@ -75,10 +174,16 @@ async def agent_performance(db: AsyncSession, *, account_id: UUID, days: int = 3
             (
                 await db.execute(
                     select(Conversation).where(
-                        Conversation.account_id == account_id,
-                        Conversation.assigned_membership_id == member.id,
-                        Conversation.created_at >= since,
-                        Conversation.deleted_at.is_(None),
+                        *_with_scope(
+                            [
+                                Conversation.account_id == account_id,
+                                Conversation.assigned_membership_id == member.id,
+                                Conversation.created_at >= since,
+                                Conversation.deleted_at.is_(None),
+                            ],
+                            scope,
+                            channel_column=Conversation.channel_id,
+                        )
                     )
                 )
             ).scalars().all()
@@ -108,9 +213,15 @@ async def agent_performance(db: AsyncSession, *, account_id: UUID, days: int = 3
                     select(ConversationRating)
                     .join(Conversation, Conversation.id == ConversationRating.conversation_id)
                     .where(
-                        Conversation.account_id == account_id,
-                        Conversation.assigned_membership_id == member.id,
-                        ConversationRating.created_at >= since,
+                        *_with_scope(
+                            [
+                                Conversation.account_id == account_id,
+                                Conversation.assigned_membership_id == member.id,
+                                ConversationRating.created_at >= since,
+                            ],
+                            scope,
+                            channel_column=Conversation.channel_id,
+                        )
                     )
                 )
             ).scalars().all()
@@ -145,15 +256,28 @@ async def agent_performance(db: AsyncSession, *, account_id: UUID, days: int = 3
     return results
 
 
-async def sla_metrics(db: AsyncSession, *, account_id: UUID, days: int = 7) -> dict:
-    since, _, _ = _period_bounds(days)
+async def sla_metrics(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 7,
+    scope: ReportScope | None = None,
+) -> dict:
+    since, _, _ = _window(days, scope)
     conversations = list(
         (
             await db.execute(
                 select(Conversation).where(
-                    Conversation.account_id == account_id,
-                    Conversation.created_at >= since,
-                    Conversation.deleted_at.is_(None),
+                    *_with_scope(
+                        [
+                            Conversation.account_id == account_id,
+                            Conversation.created_at >= since,
+                            Conversation.deleted_at.is_(None),
+                        ],
+                        scope,
+                        channel_column=Conversation.channel_id,
+                        membership_column=Conversation.assigned_membership_id,
+                    )
                 )
             )
         ).scalars().all()
@@ -194,13 +318,25 @@ async def sla_metrics(db: AsyncSession, *, account_id: UUID, days: int = 7) -> d
     }
 
 
-async def live_dashboard(db: AsyncSession, *, account_id: UUID) -> dict:
+async def live_dashboard(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    scope: ReportScope | None = None,
+) -> dict:
     open_count = int(
         (await db.scalar(
             select(func.count(Conversation.id)).where(
-                Conversation.account_id == account_id,
-                Conversation.status == ConversationStatus.OPEN,
-                Conversation.deleted_at.is_(None),
+                *_with_scope(
+                    [
+                        Conversation.account_id == account_id,
+                        Conversation.status == ConversationStatus.OPEN,
+                        Conversation.deleted_at.is_(None),
+                    ],
+                    scope,
+                    channel_column=Conversation.channel_id,
+                    membership_column=Conversation.assigned_membership_id,
+                )
             )
         ))
         or 0
@@ -208,10 +344,17 @@ async def live_dashboard(db: AsyncSession, *, account_id: UUID) -> dict:
     waiting_team = int(
         (await db.scalar(
             select(func.count(Conversation.id)).where(
-                Conversation.account_id == account_id,
-                Conversation.status == ConversationStatus.OPEN,
-                Conversation.deleted_at.is_(None),
-                Conversation.last_message_at.is_not(None),
+                *_with_scope(
+                    [
+                        Conversation.account_id == account_id,
+                        Conversation.status == ConversationStatus.OPEN,
+                        Conversation.deleted_at.is_(None),
+                        Conversation.last_message_at.is_not(None),
+                    ],
+                    scope,
+                    channel_column=Conversation.channel_id,
+                    membership_column=Conversation.assigned_membership_id,
+                )
             )
         ))
         or 0
@@ -255,58 +398,75 @@ async def live_dashboard(db: AsyncSession, *, account_id: UUID) -> dict:
     }
 
 
-async def analytics_overview(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    since, prev_since, now = _period_bounds(days)
+async def analytics_overview(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> dict:
+    since, prev_since, now = _window(days, scope)
 
     async def count_messages(start: datetime, end: datetime, direction: MessageDirection | None = None) -> int:
-        query = select(func.count(Message.id)).where(
+        clauses = [
             Message.account_id == account_id,
             Message.created_at >= start,
             Message.created_at < end,
-        )
+        ]
         if direction is not None:
-            query = query.where(Message.direction == direction)
+            clauses.append(Message.direction == direction)
+        if scope is not None and scope.channel_id is not None:
+            clauses.append(Message.channel_id == scope.channel_id)
+        membership = _membership_clause(Conversation.assigned_membership_id, scope)
+        query = select(func.count(Message.id))
+        if membership is not None:
+            query = query.join(Conversation, Conversation.id == Message.conversation_id).where(*clauses, membership)
+        else:
+            query = query.where(*clauses)
         return int((await db.scalar(query)) or 0)
 
     async def count_conversations(start: datetime, end: datetime) -> int:
         return int(
             (await db.scalar(
                 select(func.count(Conversation.id)).where(
-                    Conversation.account_id == account_id,
-                    Conversation.created_at >= start,
-                    Conversation.created_at < end,
-                    Conversation.deleted_at.is_(None),
+                    *_with_scope(
+                        [
+                            Conversation.account_id == account_id,
+                            Conversation.created_at >= start,
+                            Conversation.created_at < end,
+                            Conversation.deleted_at.is_(None),
+                        ],
+                        scope,
+                        channel_column=Conversation.channel_id,
+                        membership_column=Conversation.assigned_membership_id,
+                    )
                 )
             ))
             or 0
         )
 
     async def count_new_contacts(start: datetime, end: datetime) -> int:
-        return int(
-            (await db.scalar(
-                select(func.count(Contact.id)).where(
-                    Contact.account_id == account_id,
-                    Contact.created_at >= start,
-                    Contact.created_at < end,
-                    Contact.deleted_at.is_(None),
-                )
-            ))
-            or 0
-        )
+        clauses = [
+            Contact.account_id == account_id,
+            Contact.created_at >= start,
+            Contact.created_at < end,
+            Contact.deleted_at.is_(None),
+        ]
+        if scope is not None and scope.channel_id is not None:
+            clauses.append(Contact.channel_id == scope.channel_id)
+        return int((await db.scalar(select(func.count(Contact.id)).where(*clauses))) or 0)
 
     async def count_deals_won(start: datetime, end: datetime) -> float:
-        rows = list(
-            (
-                await db.execute(
-                    select(Deal).where(
-                        Deal.account_id == account_id,
-                        Deal.stage == "won",
-                        Deal.updated_at >= start,
-                        Deal.updated_at < end,
-                    )
-                )
-            ).scalars().all()
-        )
+        clauses = [
+            Deal.account_id == account_id,
+            Deal.stage == "won",
+            Deal.updated_at >= start,
+            Deal.updated_at < end,
+        ]
+        membership = _membership_clause(Deal.assigned_membership_id, scope)
+        if membership is not None:
+            clauses.append(membership)
+        rows = list((await db.execute(select(Deal).where(*clauses))).scalars().all())
         return round(sum(float(d.amount or 0) for d in rows), 3)
 
     current = {
@@ -324,11 +484,11 @@ async def analytics_overview(db: AsyncSession, *, account_id: UUID, days: int = 
         "revenue_won": await count_deals_won(prev_since, since),
     }
     changes = {key: _pct_change(current[key], previous[key]) for key in current}
-    sla = await sla_metrics(db, account_id=account_id, days=days)
+    sla = await sla_metrics(db, account_id=account_id, days=days, scope=scope)
     from app.services.csat import csat_metrics
 
     csat = await csat_metrics(db, account_id=account_id, days=days)
-    live = await live_dashboard(db, account_id=account_id)
+    live = await live_dashboard(db, account_id=account_id, scope=scope)
     return {
         "period_days": days,
         "current": current,
@@ -340,19 +500,32 @@ async def analytics_overview(db: AsyncSession, *, account_id: UUID, days: int = 
     }
 
 
-async def message_time_series(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    since, _, now = _period_bounds(days)
+async def message_time_series(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> dict:
+    since, _, now = _window(days, scope)
+    membership = _membership_clause(Conversation.assigned_membership_id, scope)
+    statement = select(
+        func.date(Message.created_at).label("day"),
+        Message.direction,
+        func.count(Message.id).label("count"),
+    ).where(
+        *_with_scope(
+            [Message.account_id == account_id, Message.created_at >= since, Message.created_at < now],
+            scope,
+            channel_column=Message.channel_id,
+        )
+    )
+    if membership is not None:
+        statement = statement.join(Conversation, Conversation.id == Message.conversation_id).where(membership)
     rows = list(
         (
             await db.execute(
-                select(
-                    func.date(Message.created_at).label("day"),
-                    Message.direction,
-                    func.count(Message.id).label("count"),
-                )
-                .where(Message.account_id == account_id, Message.created_at >= since)
-                .group_by(func.date(Message.created_at), Message.direction)
-                .order_by(func.date(Message.created_at))
+                statement.group_by(func.date(Message.created_at), Message.direction).order_by(func.date(Message.created_at))
             )
         ).all()
     )
@@ -375,18 +548,32 @@ async def message_time_series(db: AsyncSession, *, account_id: UUID, days: int =
     return {"period_days": days, "series": series}
 
 
-async def activity_heatmap(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    since, _, _ = _period_bounds(days)
+async def activity_heatmap(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> dict:
+    since, _, now = _window(days, scope)
+    membership = _membership_clause(Conversation.assigned_membership_id, scope)
+    statement = select(
+        extract("dow", Message.created_at).label("dow"),
+        extract("hour", Message.created_at).label("hour"),
+        func.count(Message.id).label("count"),
+    ).where(
+        *_with_scope(
+            [Message.account_id == account_id, Message.created_at >= since, Message.created_at < now],
+            scope,
+            channel_column=Message.channel_id,
+        )
+    )
+    if membership is not None:
+        statement = statement.join(Conversation, Conversation.id == Message.conversation_id).where(membership)
     rows = list(
         (
             await db.execute(
-                select(
-                    extract("dow", Message.created_at).label("dow"),
-                    extract("hour", Message.created_at).label("hour"),
-                    func.count(Message.id).label("count"),
-                )
-                .where(Message.account_id == account_id, Message.created_at >= since)
-                .group_by(extract("dow", Message.created_at), extract("hour", Message.created_at))
+                statement.group_by(extract("dow", Message.created_at), extract("hour", Message.created_at))
             )
         ).all()
     )
@@ -401,32 +588,40 @@ async def activity_heatmap(db: AsyncSession, *, account_id: UUID, days: int = 30
     return {"period_days": days, "matrix": matrix, "peak": peak}
 
 
-async def customer_funnel(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    since, _, _ = _period_bounds(days)
+async def customer_funnel(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> dict:
+    since, _, _ = _window(days, scope)
+    contact_clauses = [Contact.account_id == account_id, Contact.deleted_at.is_(None)]
+    if scope is not None and scope.channel_id is not None:
+        contact_clauses.append(Contact.channel_id == scope.channel_id)
     total_contacts = int(
-        (await db.scalar(
-            select(func.count(Contact.id)).where(
-                Contact.account_id == account_id, Contact.deleted_at.is_(None)
-            )
-        ))
+        (await db.scalar(select(func.count(Contact.id)).where(*contact_clauses)))
         or 0
     )
     new_contacts = int(
         (await db.scalar(
-            select(func.count(Contact.id)).where(
-                Contact.account_id == account_id,
-                Contact.deleted_at.is_(None),
-                Contact.created_at >= since,
-            )
+            select(func.count(Contact.id)).where(*contact_clauses, Contact.created_at >= since)
         ))
         or 0
     )
     with_conversation = int(
         (await db.scalar(
             select(func.count(func.distinct(Conversation.contact_id))).where(
-                Conversation.account_id == account_id,
-                Conversation.deleted_at.is_(None),
-                Conversation.created_at >= since,
+                *_with_scope(
+                    [
+                        Conversation.account_id == account_id,
+                        Conversation.deleted_at.is_(None),
+                        Conversation.created_at >= since,
+                    ],
+                    scope,
+                    channel_column=Conversation.channel_id,
+                    membership_column=Conversation.assigned_membership_id,
+                )
             )
         ))
         or 0
@@ -437,9 +632,16 @@ async def customer_funnel(db: AsyncSession, *, account_id: UUID, days: int = 30)
                 select(Conversation.contact_id)
                 .join(Message, Message.conversation_id == Conversation.id)
                 .where(
-                    Conversation.account_id == account_id,
-                    Conversation.created_at >= since,
-                    Conversation.deleted_at.is_(None),
+                    *_with_scope(
+                        [
+                            Conversation.account_id == account_id,
+                            Conversation.created_at >= since,
+                            Conversation.deleted_at.is_(None),
+                        ],
+                        scope,
+                        channel_column=Conversation.channel_id,
+                        membership_column=Conversation.assigned_membership_id,
+                    )
                 )
                 .group_by(Conversation.contact_id)
                 .having(
@@ -450,10 +652,14 @@ async def customer_funnel(db: AsyncSession, *, account_id: UUID, days: int = 30)
         ).all()
     )
     two_way = len(two_way_rows)
+    deal_scope = []
+    membership = _membership_clause(Deal.assigned_membership_id, scope)
+    if membership is not None:
+        deal_scope.append(membership)
     deals_created = int(
         (await db.scalar(
             select(func.count(Deal.id)).where(
-                Deal.account_id == account_id, Deal.created_at >= since
+                Deal.account_id == account_id, Deal.created_at >= since, *deal_scope
             )
         ))
         or 0
@@ -464,6 +670,7 @@ async def customer_funnel(db: AsyncSession, *, account_id: UUID, days: int = 30)
                 Deal.account_id == account_id,
                 Deal.stage == "won",
                 Deal.updated_at >= since,
+                *deal_scope,
             )
         ))
         or 0
@@ -487,17 +694,29 @@ async def customer_funnel(db: AsyncSession, *, account_id: UUID, days: int = 30)
     }
 
 
-async def campaign_analytics(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    since, _, _ = _period_bounds(days)
-    campaigns = list(
-        (
-            await db.execute(
-                select(Campaign).where(
-                    Campaign.account_id == account_id, Campaign.created_at >= since
-                )
-            )
-        ).scalars().all()
-    )
+async def campaign_analytics(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> dict:
+    since, _, until = _window(days, scope)
+    campaign_clauses = [
+        Campaign.account_id == account_id,
+        Campaign.created_at >= since,
+        Campaign.created_at < until,
+    ]
+    if scope is not None and scope.user_ids is not None:
+        if not scope.user_ids:
+            campaign_clauses.append(false())
+        else:
+            campaign_clauses.append(Campaign.created_by_user_id.in_(scope.user_ids))
+    query = select(Campaign)
+    if scope is not None and scope.channel_id is not None:
+        query = query.join(WhatsAppAccount, WhatsAppAccount.id == Campaign.whatsapp_account_id)
+        campaign_clauses.append(WhatsAppAccount.channel_id == scope.channel_id)
+    campaigns = list((await db.execute(query.where(*campaign_clauses))).scalars().all())
     total_recipients = 0
     sent = delivered = read = failed = 0
     campaign_rows = []
@@ -509,32 +728,17 @@ async def campaign_analytics(db: AsyncSession, *, account_id: UUID, days: int = 
                 )
             ).scalars().all()
         )
-        c_total = len(recipients)
-        c_sent = sum(
-            1
-            for r in recipients
-            if r.status
-            in (
-                CampaignRecipientStatus.SENT,
-                CampaignRecipientStatus.DELIVERED,
-                CampaignRecipientStatus.READ,
-                CampaignRecipientStatus.FAILED,
-            )
-        )
-        c_delivered = sum(
-            1
-            for r in recipients
-            if r.status in (CampaignRecipientStatus.DELIVERED, CampaignRecipientStatus.READ)
-        )
-        c_read = sum(1 for r in recipients if r.status == CampaignRecipientStatus.READ)
-        c_failed = sum(1 for r in recipients if r.status == CampaignRecipientStatus.FAILED)
+        tallied = tally_statuses([recipient.status for recipient in recipients])
+        c_total = tallied["recipients"]
+        c_sent = tallied["sent"]
+        c_delivered = tallied["delivered"]
+        c_read = tallied["read"]
+        c_failed = tallied["failed"]
         total_recipients += c_total
         sent += c_sent
         delivered += c_delivered
         read += c_read
         failed += c_failed
-        delivery_rate = round(c_delivered / c_sent * 100, 1) if c_sent else None
-        read_rate = round(c_read / c_delivered * 100, 1) if c_delivered else None
         campaign_rows.append({
             "id": str(campaign.id),
             "name": campaign.name,
@@ -544,12 +748,12 @@ async def campaign_analytics(db: AsyncSession, *, account_id: UUID, days: int = 
             "delivered": c_delivered,
             "read": c_read,
             "failed": c_failed,
-            "delivery_rate": delivery_rate,
-            "read_rate": read_rate,
+            "delivery_rate": rate(c_delivered, c_sent),
+            "read_rate": rate(c_read, c_delivered),
         })
-    campaign_rows.sort(key=lambda item: (-(item["read_rate"] or 0), item["name"]))
-    delivery_rate = round(delivered / sent * 100, 1) if sent else None
-    read_rate = round(read / delivered * 100, 1) if delivered else None
+    campaign_rows.sort(key=lambda item: (-item["recipients"], item["name"]))
+    delivery_rate = rate(delivered, sent)
+    read_rate = rate(read, delivered)
     return {
         "period_days": days,
         "summary": {
@@ -562,15 +766,23 @@ async def campaign_analytics(db: AsyncSession, *, account_id: UUID, days: int = 
             "delivery_rate": delivery_rate,
             "read_rate": read_rate,
         },
-        "campaigns": campaign_rows[:20],
+        "campaigns": campaign_rows,
     }
 
 
-async def revenue_analytics(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    since, prev_since, now = _period_bounds(days)
-    deals = list(
-        (await db.execute(select(Deal).where(Deal.account_id == account_id))).scalars().all()
-    )
+async def revenue_analytics(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> dict:
+    since, prev_since, now = _window(days, scope)
+    deal_clauses = [Deal.account_id == account_id]
+    membership = _membership_clause(Deal.assigned_membership_id, scope)
+    if membership is not None:
+        deal_clauses.append(membership)
+    deals = list((await db.execute(select(Deal).where(*deal_clauses))).scalars().all())
     open_deals = [d for d in deals if d.stage not in ("won", "lost")]
     won_period = [d for d in deals if d.stage == "won" and d.updated_at and d.updated_at >= since]
     won_prev = [
@@ -607,64 +819,96 @@ async def revenue_analytics(db: AsyncSession, *, account_id: UUID, days: int = 3
     }
 
 
-async def analytics_insights(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
-    overview = await analytics_overview(db, account_id=account_id, days=days)
+def _insight(
+    *,
+    level: str,
+    code: str,
+    title: str,
+    message: str,
+    action_path: str | None,
+    params: dict | None = None,
+) -> dict:
+    return {
+        "level": level,
+        "code": code,
+        "title": title,
+        "message": message,
+        "title_key": f"analyticsUi.serverInsights.{code}.title",
+        "message_key": f"analyticsUi.serverInsights.{code}.message",
+        "params": params or {},
+        "action_path": action_path,
+    }
+
+
+async def analytics_insights(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> dict:
+    overview = await analytics_overview(db, account_id=account_id, days=days, scope=scope)
     sla = overview["sla"]
     csat = overview["csat"]
-    campaigns = await campaign_analytics(db, account_id=account_id, days=days)
-    revenue = await revenue_analytics(db, account_id=account_id, days=days)
-    agents = await agent_performance(db, account_id=account_id, days=days)
+    campaigns = await campaign_analytics(db, account_id=account_id, days=days, scope=scope)
+    agents = await agent_performance(db, account_id=account_id, days=days, scope=scope)
     insights: list[dict] = []
 
     if sla.get("first_response_avg_minutes") and sla["first_response_avg_minutes"] > SLA_FIRST_RESPONSE_MINUTES:
-        insights.append({
-            "level": "warning",
-            "code": "sla_slow",
-            "title": "أول رد أبطأ من الهدف",
-            "message": f"متوسط أول رد {sla['first_response_avg_minutes']} دقيقة (الهدف {SLA_FIRST_RESPONSE_MINUTES} د).",
-            "action_path": "/inbox",
-        })
+        insights.append(_insight(
+            level="warning",
+            code="sla_slow",
+            title="أول رد أبطأ من الهدف",
+            message=f"متوسط أول رد {sla['first_response_avg_minutes']} دقيقة (الهدف {SLA_FIRST_RESPONSE_MINUTES} د).",
+            action_path="/inbox",
+            params={"minutes": sla["first_response_avg_minutes"], "target": SLA_FIRST_RESPONSE_MINUTES},
+        ))
     if sla.get("sla_breaches_open", 0) > 0:
-        insights.append({
-            "level": "critical",
-            "code": "sla_breach",
-            "title": "محادثات تجاوزت SLA",
-            "message": f"{sla['sla_breaches_open']} محادثة مفتوحة تجاوزت وقت الرد المستهدف.",
-            "action_path": "/inbox",
-        })
+        insights.append(_insight(
+            level="critical",
+            code="sla_breach",
+            title="محادثات تجاوزت SLA",
+            message=f"{sla['sla_breaches_open']} محادثة مفتوحة تجاوزت وقت الرد المستهدف.",
+            action_path="/inbox",
+            params={"count": sla["sla_breaches_open"]},
+        ))
     if csat.get("average_score") and csat["average_score"] < 3.5:
-        insights.append({
-            "level": "warning",
-            "code": "csat_low",
-            "title": "رضا العملاء منخفض",
-            "message": f"متوسط CSAT {csat['average_score']} — راجع جودة الردود.",
-            "action_path": "/analytics?tab=team",
-        })
+        insights.append(_insight(
+            level="warning",
+            code="csat_low",
+            title="رضا العملاء منخفض",
+            message=f"متوسط CSAT {csat['average_score']} — راجع جودة الردود.",
+            action_path="/analytics?tab=team",
+            params={"score": csat["average_score"]},
+        ))
     if campaigns["summary"].get("delivery_rate") is not None and campaigns["summary"]["delivery_rate"] < 85:
-        insights.append({
-            "level": "warning",
-            "code": "campaign_delivery",
-            "title": "معدل تسليم الحملات منخفض",
-            "message": f"معدل التسليم {campaigns['summary']['delivery_rate']}% — تحقق من القوالب والأرقام.",
-            "action_path": "/campaigns",
-        })
+        insights.append(_insight(
+            level="warning",
+            code="campaign_delivery",
+            title="معدل تسليم الحملات منخفض",
+            message=f"معدل التسليم {campaigns['summary']['delivery_rate']}% — تحقق من القوالب والأرقام.",
+            action_path="/campaigns",
+            params={"rate": campaigns["summary"]["delivery_rate"]},
+        ))
     change = overview["changes_pct"].get("revenue_won")
     if change is not None and change > 10:
-        insights.append({
-            "level": "success",
-            "code": "revenue_up",
-            "title": "إيرادات في ارتفاع",
-            "message": f"قيمة الصفقات الرابحة ارتفعت {change}% مقارنة بالفترة السابقة.",
-            "action_path": "/crm",
-        })
+        insights.append(_insight(
+            level="success",
+            code="revenue_up",
+            title="إيرادات في ارتفاع",
+            message=f"قيمة الصفقات الرابحة ارتفعت {change}% مقارنة بالفترة السابقة.",
+            action_path="/crm",
+            params={"change": change},
+        ))
     elif change is not None and change < -10:
-        insights.append({
-            "level": "warning",
-            "code": "revenue_down",
-            "title": "إيرادات في انخفاض",
-            "message": f"قيمة الصفقات الرابحة انخفضت {abs(change)}% — راجع pipeline.",
-            "action_path": "/crm",
-        })
+        insights.append(_insight(
+            level="warning",
+            code="revenue_down",
+            title="إيرادات في انخفاض",
+            message=f"قيمة الصفقات الرابحة انخفضت {abs(change)}% — راجع pipeline.",
+            action_path="/crm",
+            params={"change": abs(change)},
+        ))
 
     slow_agents = [
         a for a in agents
@@ -672,44 +916,52 @@ async def analytics_insights(db: AsyncSession, *, account_id: UUID, days: int = 
     ]
     if slow_agents:
         names = "، ".join(a["user_name"] for a in slow_agents[:3])
-        insights.append({
-            "level": "info",
-            "code": "agent_slow",
-            "title": "موظفون يحتاجون دعم",
-            "message": f"أبطأ رد: {names}.",
-            "action_path": "/analytics?tab=team",
-        })
+        insights.append(_insight(
+            level="info",
+            code="agent_slow",
+            title="موظفون يحتاجون دعم",
+            message=f"أبطأ رد: {names}.",
+            action_path="/analytics?tab=team",
+            params={"names": names},
+        ))
 
     top_agent = next((a for a in agents if a.get("csat_average")), None)
     if top_agent and top_agent.get("csat_average", 0) >= 4.5:
-        insights.append({
-            "level": "success",
-            "code": "top_agent",
-            "title": "أفضل أداء",
-            "message": f"{top_agent['user_name']} CSAT {top_agent['csat_average']} — أعلى تقييم.",
-            "action_path": "/analytics?tab=team",
-        })
+        insights.append(_insight(
+            level="success",
+            code="top_agent",
+            title="أفضل أداء",
+            message=f"{top_agent['user_name']} CSAT {top_agent['csat_average']} — أعلى تقييم.",
+            action_path="/analytics?tab=team",
+            params={"name": top_agent["user_name"], "score": top_agent["csat_average"]},
+        ))
 
     if not insights:
-        insights.append({
-            "level": "success",
-            "code": "all_good",
-            "title": "الأداء مستقر",
-            "message": "لا توجد تنبيهات حرجة في هذه الفترة.",
-            "action_path": None,
-        })
+        insights.append(_insight(
+            level="success",
+            code="all_good",
+            title="الأداء مستقر",
+            message="لا توجد تنبيهات حرجة في هذه الفترة.",
+            action_path=None,
+        ))
 
     return {"period_days": days, "insights": insights}
 
 
-async def dashboard_analytics(db: AsyncSession, *, account_id: UUID, days: int = 30) -> dict:
+async def dashboard_analytics(
+    db: AsyncSession,
+    *,
+    account_id: UUID,
+    days: int = 30,
+    scope: ReportScope | None = None,
+) -> dict:
     """Account-wide executive dashboard aggregating overview, channels, MAC, and campaigns."""
     from app.services.channels import get_channel_stats
     from app.services.mac_tracking import current_cycle_month
 
-    overview = await analytics_overview(db, account_id=account_id, days=days)
-    time_series = await message_time_series(db, account_id=account_id, days=days)
-    campaigns = await campaign_analytics(db, account_id=account_id, days=days)
+    overview = await analytics_overview(db, account_id=account_id, days=days, scope=scope)
+    time_series = await message_time_series(db, account_id=account_id, days=days, scope=scope)
+    campaigns = await campaign_analytics(db, account_id=account_id, days=days, scope=scope)
     channel_stats = await get_channel_stats(db, account_id)
 
     since, _, now = _period_bounds(days)
@@ -835,7 +1087,7 @@ async def dashboard_analytics(db: AsyncSession, *, account_id: UUID, days: int =
             "last_message_at": conv.last_message_at.isoformat() if conv.last_message_at else None,
         })
 
-    insights_data = await analytics_insights(db, account_id=account_id, days=days)
+    insights_data = await analytics_insights(db, account_id=account_id, days=days, scope=scope)
 
     return {
         "period_days": days,

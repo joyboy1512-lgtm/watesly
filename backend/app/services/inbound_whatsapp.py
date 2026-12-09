@@ -669,6 +669,7 @@ async def process_inbound_side_effects(
                             query_text=text_body,
                             suggestion=ai_result.get("suggestion"),
                             engine=ai_result.get("engine"),
+                            meta={"llm_usage": ai_result.get("llm_usage")} if ai_result.get("llm_usage") else None,
                         )
 
             auto_sent = False
@@ -713,6 +714,7 @@ async def process_inbound_side_effects(
                         query_text=text_body,
                         suggestion=suggestion_text,
                         engine=ai_result.get("engine"),
+                        meta={"llm_usage": ai_result.get("llm_usage")} if ai_result.get("llm_usage") else None,
                     )
                 except ValueError:
                     pass

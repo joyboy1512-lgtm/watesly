@@ -457,7 +457,12 @@ async def run_lab_turn(
         query_text=query,
         suggestion=result.get("suggestion"),
         engine=result.get("engine"),
-        meta={"dry_run": dry_run, "understood": understood, "reply_mode": reply_mode},
+        meta={
+            "dry_run": dry_run,
+            "understood": understood,
+            "reply_mode": reply_mode,
+            **({"llm_usage": result.get("llm_usage")} if result.get("llm_usage") else {}),
+        },
     )
     return {
         "dry_run": dry_run,
