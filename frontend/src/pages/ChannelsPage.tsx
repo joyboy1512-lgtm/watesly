@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, formatApiError } from "../lib/api";
 import { hasNavPermission } from "../lib/navPermissions";
@@ -29,10 +29,19 @@ type Organization = { id: string; name: string };
 type CatalogStep = "list" | "catalog" | "form";
 
 const CATALOG = [
-  { type: "whatsapp", title: "واتساب للأعمال", detail: "اربط رقم واتساب لخدمة عملائك من واتسلي.", action: "ربط رقم واتساب" },
-  { type: "instagram", title: "إنستغرام", detail: "اربط حساب النشاط لاستقبال الرسائل الخاصة.", action: "ربط حساب إنستغرام" },
-  { type: "messenger", title: "ماسنجر", detail: "اربط صفحة فيسبوك لإدارة رسائلها.", action: "ربط صفحة فيسبوك" },
-  { type: "web_chat", title: "دردشة الموقع", detail: "أضف نافذة محادثة إلى موقعك ليستطيع الزائر مراسلتك.", action: "إعداد دردشة الموقع" }
+  { type: "whatsapp", group: "business", popular: true, title: "واتساب للأعمال", detail: "اربط رقم واتساب عبر منصة الأعمال لخدمة عملائك من واتسلي.", action: "ربط" },
+  { type: "instagram", group: "business", popular: false, title: "إنستغرام", detail: "اربط حساب النشاط التجاري لاستقبال الرسائل الخاصة والرد عليها من الوارد.", action: "ربط" },
+  { type: "messenger", group: "business", popular: false, title: "ماسنجر", detail: "اربط صفحة فيسبوك لإدارة رسائلها من صندوق وارد واتسلي.", action: "ربط" },
+  { type: "web_chat", group: "live", popular: false, title: "دردشة الموقع", detail: "أضف نافذة محادثة إلى موقعك ليستطيع الزائر مراسلتك مباشرة.", action: "ربط" }
+] as const;
+
+const CATALOG_FILTERS = [
+  { id: "all", label: "الكل" },
+  { id: "business", label: "رسائل الأعمال" },
+  { id: "calls", label: "المكالمات" },
+  { id: "sms", label: "الرسائل القصيرة" },
+  { id: "email", label: "البريد" },
+  { id: "live", label: "الدردشة المباشرة" }
 ] as const;
 
 function CatalogMark({ type }: { type: (typeof CATALOG)[number]["type"] }) {
@@ -82,7 +91,6 @@ function resumeConnect(channel: ChannelRow): { href: string } | { run: "widget" 
 }
 
 export default function ChannelsPage() {
-  const navigate = useNavigate();
   const client = useQueryClient();
   const [branchFilter, setBranchFilter] = useState("");
   const [organizationId, setOrganizationId] = useState("");
@@ -94,6 +102,18 @@ export default function ChannelsPage() {
   const [macFilter, setMacFilter] = useState("");
   const [creating, setCreating] = useState(false);
   const [step, setStep] = useState<CatalogStep>("list");
+  const [catalogFilter, setCatalogFilter] = useState<(typeof CATALOG_FILTERS)[number]["id"]>("all");
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [createdId, setCreatedId] = useState("");
+  const [savedToken, setSavedToken] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [wabaId, setWabaId] = useState("");
+  const [phoneNumberId, setPhoneNumberId] = useState("");
+  const [displayPhone, setDisplayPhone] = useState("");
+  const [verifiedName, setVerifiedName] = useState("");
+  const [accessToken, setAccessToken] = useState("");
+  const [pageId, setPageId] = useState("");
+  const [igUserId, setIgUserId] = useState("");
 
   const profile = useQuery({
     queryKey: ["current-user"],
@@ -167,33 +187,62 @@ export default function ChannelsPage() {
       toastStore.getState().show("ليس لديك صلاحية إضافة قنوات.", "error");
       return;
     }
+    if (type === "whatsapp" && (!wabaId.trim() || !phoneNumberId.trim() || !displayPhone.trim() || !accessToken.trim())) {
+      toastStore.getState().show("أكمل بيانات واتساب قبل الحفظ.", "error");
+      return;
+    }
+    if ((type === "instagram" || type === "messenger") && (!pageId.trim() || !accessToken.trim())) {
+      toastStore.getState().show("أكمل معرف الصفحة ورمز الوصول قبل الحفظ.", "error");
+      return;
+    }
     setCreating(true);
     try {
-      const response = await api.post<BasicChannel>("/channels", {
-        organization_id: organizationId,
-        type,
-        name: name.trim(),
-        external_id: null
-      });
-      setName("");
+      let channelId = createdId;
+      let token = savedToken;
+      if (!channelId) {
+        const response = await api.post<BasicChannel>("/channels", {
+          organization_id: organizationId,
+          type,
+          name: name.trim(),
+          external_id: null
+        });
+        channelId = response.data.id;
+        token = response.data.external_id ?? "";
+        setCreatedId(channelId);
+        setSavedToken(token);
+      }
+      if (type === "whatsapp") {
+        await api.post("/whatsapp/accounts", {
+          channel_id: channelId,
+          waba_id: wabaId.trim(),
+          phone_number_id: phoneNumberId.trim(),
+          display_phone_number: displayPhone.trim(),
+          verified_name: verifiedName.trim() || null,
+          access_token: accessToken.trim()
+        });
+      } else if (type === "instagram") {
+        await api.post("/instagram/accounts", {
+          channel_id: channelId,
+          page_id: pageId.trim(),
+          access_token: accessToken.trim(),
+          ig_user_id: igUserId.trim() || null
+        });
+      } else if (type === "messenger") {
+        await api.post("/messenger/accounts", {
+          channel_id: channelId,
+          page_id: pageId.trim(),
+          access_token: accessToken.trim()
+        });
+      }
       await Promise.all([
         client.invalidateQueries({ queryKey: ["channels"] }),
-        client.invalidateQueries({ queryKey: ["channels-usage-board"] })
+        client.invalidateQueries({ queryKey: ["channels-usage-board"] }),
+        client.invalidateQueries({ queryKey: ["whatsapp-accounts"] }),
+        client.invalidateQueries({ queryKey: ["instagram-accounts"] }),
+        client.invalidateQueries({ queryKey: ["messenger-accounts"] })
       ]);
-      toastStore.getState().show("تمت إضافة القناة بنجاح", "success");
-      setStep("list");
-      if (type === "whatsapp") {
-        navigate(`/whatsapp-connect?channel=${response.data.id}`);
-      } else if (type === "instagram") {
-        navigate(`/instagram-connect?channel=${response.data.id}`);
-      } else if (type === "messenger") {
-        navigate(`/messenger-connect?channel=${response.data.id}`);
-      } else if (type === "web_chat") {
-        toastStore.getState().show(
-          `تم تفعيل Web Chat. رمز الودجت: ${response.data.external_id ?? "—"}`,
-          "success"
-        );
-      }
+      setSaved(true);
+      toastStore.getState().show("تم حفظ القناة.", "success");
     } catch (error) {
       const detail = formatApiError(error);
       const msg =
@@ -266,6 +315,17 @@ export default function ChannelsPage() {
 
   function openForm(nextType: string) {
     setType(nextType);
+    setCreatedId("");
+    setSavedToken("");
+    setSaved(false);
+    setWabaId("");
+    setPhoneNumberId("");
+    setDisplayPhone("");
+    setVerifiedName("");
+    setAccessToken("");
+    setPageId("");
+    setIgUserId("");
+    setName("");
     if (!organizationId && organizations.data?.length === 1) setOrganizationId(organizations.data[0].id);
     setStep("form");
   }
@@ -293,7 +353,7 @@ export default function ChannelsPage() {
               ? "أرقامك وحساباتك المرتبطة وحالة كل واحد منها."
               : step === "catalog"
                 ? "أي قناة تريد ربطها؟"
-                : "اختر الفرع واسم القناة، ثم أكمل الربط بنفس الخطوات الحالية."}
+                : "أدخل تفاصيل القناة واحفظها في هذه المرحلة."}
           </p>
         </div>
         <div className="cmp-header-actions">
@@ -313,50 +373,95 @@ export default function ChannelsPage() {
       </header>
 
       {step === "catalog" && canManage && (
-        <section className="ch-catalog" aria-label="أي قناة تريد ربطها؟">
+        <section className="ch-catalog" aria-label="كتالوج القنوات">
+          <div className="ch-catalog-bar">
+            <div className="ch-catalog-tabs" role="tablist">
+              {CATALOG_FILTERS.map((item) => (
+                <button key={item.id} type="button" role="tab" aria-selected={catalogFilter === item.id} className={catalogFilter === item.id ? "is-active" : ""} onClick={() => setCatalogFilter(item.id)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <label className="ch-catalog-search">
+              <input value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="بحث في الكتالوج" aria-label="بحث في الكتالوج" />
+            </label>
+          </div>
+          <h2 className="ch-catalog-group">{CATALOG_FILTERS.find((item) => item.id === catalogFilter)?.label}</h2>
           <div className="ch-catalog-grid">
-            {CATALOG.map((item) => (
-              <article key={item.type} className="ch-catalog-card">
-                <CatalogMark type={item.type} />
-                <div>
-                  <h2>{item.title}</h2>
-                  <p>{item.detail}</p>
+            {CATALOG.filter((item) => (catalogFilter === "all" || item.group === catalogFilter) && `${item.title} ${item.detail}`.includes(catalogQuery.trim())).map((item) => (
+              <article key={item.type} className={`ch-catalog-card is-${item.type}`}>
+                <div className="ch-catalog-top">
+                  <div>
+                    {item.popular && <span className="ch-catalog-badge">الأكثر استخدامًا</span>}
+                    <h3>{item.title}</h3>
+                  </div>
+                  <CatalogMark type={item.type} />
                 </div>
-                <button type="button" className="cmp-btn cmp-btn-primary" onClick={() => openForm(item.type)}>
+                <p>{item.detail}</p>
+                <button type="button" className="cmp-btn ch-catalog-connect" onClick={() => openForm(item.type)}>
                   {item.action}
                 </button>
               </article>
             ))}
           </div>
+          {CATALOG.filter((item) => (catalogFilter === "all" || item.group === catalogFilter) && `${item.title} ${item.detail}`.includes(catalogQuery.trim())).length === 0 && (
+            <p className="ch-catalog-empty">لا توجد قناة في هذا التصنيف.</p>
+          )}
         </section>
       )}
 
       {step === "form" && canManage && (
         <article className="ch-setup cmp-card">
-          <form className="ch-setup-form" onSubmit={create}>
-            <label>
-              <span>الفرع</span>
-              <select value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} required>
-                <option value="">اختر الفرع</option>
-                {(organizations.data ?? []).map((org) => (
-                  <option key={org.id} value={org.id}>{org.name}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>اسم القناة</span>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="مثال: Olive O Love – المبيعات"
-                required
-              />
-            </label>
-            <p>{channelTypeHint(type)}</p>
-            <button className="cmp-btn cmp-btn-primary" type="submit" disabled={creating || !organizationId || !name.trim()}>
-              {creating ? "جاري الإضافة…" : "متابعة الربط"}
-            </button>
-          </form>
+          {saved ? (
+            <div className="ch-setup-done">
+              <h2>تم حفظ {catalogTitle}</h2>
+              <p>{name} أصبحت ضمن قنواتي.</p>
+              {type === "web_chat" && savedToken && <p dir="ltr">رمز الودجت: {savedToken}</p>}
+              <button type="button" className="cmp-btn cmp-btn-primary" onClick={() => setStep("list")}>العودة إلى قنواتي</button>
+            </div>
+          ) : (
+            <form className="ch-setup-form" onSubmit={create}>
+              <div className="ch-setup-grid">
+                <label>
+                  <span>الفرع</span>
+                  <select value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} required disabled={Boolean(createdId)}>
+                    <option value="">اختر الفرع</option>
+                    {(organizations.data ?? []).map((org) => (
+                      <option key={org.id} value={org.id}>{org.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>اسم القناة</span>
+                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: Olive O Love – المبيعات" required disabled={Boolean(createdId)} />
+                </label>
+                {type === "whatsapp" && (
+                  <>
+                    <label><span>WABA ID</span><input value={wabaId} onChange={(e) => setWabaId(e.target.value)} dir="ltr" required /></label>
+                    <label><span>Phone Number ID</span><input value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value)} dir="ltr" required /></label>
+                    <label><span>رقم واتساب</span><input value={displayPhone} onChange={(e) => setDisplayPhone(e.target.value)} dir="ltr" required /></label>
+                    <label><span>الاسم المعتمد</span><input value={verifiedName} onChange={(e) => setVerifiedName(e.target.value)} /></label>
+                  </>
+                )}
+                {(type === "instagram" || type === "messenger") && (
+                  <label><span>معرف الصفحة</span><input value={pageId} onChange={(e) => setPageId(e.target.value)} dir="ltr" required /></label>
+                )}
+                {type === "instagram" && (
+                  <label><span>معرف حساب إنستغرام</span><input value={igUserId} onChange={(e) => setIgUserId(e.target.value)} dir="ltr" placeholder="يُكتشف تلقائيًا إن تُرك فارغًا" /></label>
+                )}
+              </div>
+              {type !== "web_chat" && (
+                <label>
+                  <span>رمز الوصول</span>
+                  <textarea value={accessToken} onChange={(e) => setAccessToken(e.target.value)} dir="ltr" rows={4} required />
+                </label>
+              )}
+              <p>{channelTypeHint(type)}</p>
+              <button className="cmp-btn cmp-btn-primary" type="submit" disabled={creating || !organizationId || !name.trim()}>
+                {creating ? "جاري الحفظ…" : "حفظ"}
+              </button>
+            </form>
+          )}
         </article>
       )}
 
