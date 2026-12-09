@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Real channel logos
+
+| Item | Value |
+|------|-------|
+| Commit | `75d8f76` (PR #261) |
+| Alembic | `0082_messaging_accounts` (no new migration) |
+| Frontend | `0.33.91` |
+| Live assets | `index-BgWcSkmB.js`, `index-eNSBnQ8N.css` |
+| Rollback | redeploy `9a26ad9` (0.33.90) |
+
 ### Production snapshot (2026-12-09) — Eight channel catalog
 
 | Item | Value |
