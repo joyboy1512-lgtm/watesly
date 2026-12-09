@@ -16,6 +16,16 @@ Deploy from **`cursor/production-unified-813f`** — this branch merges:
 
 **Canonical version file:** `deploy/VERSION.json`
 
+### Production snapshot (2026-12-09) — Visible channel cards
+
+| Item | Value |
+|------|-------|
+| Commit | `4f9720d` (PR #264) |
+| Alembic | `0082_messaging_accounts` (no new migration) |
+| Frontend | `0.33.94` |
+| Live assets | `index-BXoE_5EN.js`, `index-wDIxXV8L.css` |
+| Rollback | redeploy `422515c` (0.33.93) |
+
 ### Production snapshot (2026-12-09) — Channels campaigns look
 
 | Item | Value |

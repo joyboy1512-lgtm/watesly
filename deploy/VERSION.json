@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "422515c",
-    "git_commit_message": "Merge channels campaigns look into production-unified",
+    "git_commit": "4f9720d",
+    "git_commit_message": "Merge visible channel cards into production-unified",
     "alembic_head": "0082_messaging_accounts",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.93",
+    "frontend_version": "0.33.94",
     "live_assets": {
-      "js": "index-B80-HaQf.js",
-      "css": "index-CZ54Rah5.css"
+      "js": "index-BXoE_5EN.js",
+      "css": "index-wDIxXV8L.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.93",
+    "frontend": "0.33.94",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "422515c",
-  "notes": "Channels, add-channel, and both tables use the campaigns visual system. Connect and save are unchanged. Rollback is redeploy 4cd9d17 (0.33.92)."
+  "commit": "4f9720d",
+  "notes": "Channel catalog cards sit on a soft tray with a brand bar, and the connect button is the green primary button. Rollback is redeploy 422515c (0.33.93)."
 }
