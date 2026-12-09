@@ -1,7 +1,7 @@
 {
   "name": "watesly-frontend",
   "private": true,
-  "version": "0.33.77",
+  "version": "0.33.78",
   "type": "module",
   "scripts": {
     "dev": "vite",
