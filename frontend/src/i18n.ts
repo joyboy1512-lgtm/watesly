@@ -1,6 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { analyticsUiAr, analyticsUiEn } from "./locales/analyticsUi";
+import { automationUiAr, automationUiEn } from "./locales/automationUi";
 import { campaignsUiAr, campaignsUiEn } from "./locales/campaignsUi";
 import { reportsUiAr, reportsUiEn } from "./locales/reportsUi";
 
@@ -10,6 +11,7 @@ const resources = {
       campaignsUi: campaignsUiAr,
       reportsUi: reportsUiAr,
       analyticsUi: analyticsUiAr,
+      automationUi: automationUiAr,
       language: "English",
       logout: "تسجيل الخروج",
       nav: {
@@ -366,6 +368,7 @@ const resources = {
       campaignsUi: campaignsUiEn,
       reportsUi: reportsUiEn,
       analyticsUi: analyticsUiEn,
+      automationUi: automationUiEn,
       language: "العربية",
       logout: "Logout",
       nav: {
