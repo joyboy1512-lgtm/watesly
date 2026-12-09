@@ -8,26 +8,26 @@
     "server_host": "64.226.69.159",
     "app_path": "/opt/watesly",
     "git_branch": "cursor/production-unified-813f",
-    "git_commit": "a36a416",
-    "git_commit_message": "Merge canvas, reports, and automations into production-unified",
+    "git_commit": "afc4ff3",
+    "git_commit_message": "Merge report and analytics flow into production-unified",
     "alembic_head": "0081_contact_avatar_url",
     "backend_version": "0.28.0",
-    "frontend_version": "0.33.82",
+    "frontend_version": "0.33.83",
     "live_assets": {
-      "js": "index-B1U7nCz-.js",
-      "css": "index-C6EGJruh.css"
+      "js": "index-C-r_GA5L.js",
+      "css": "index-C80IbjVs.css"
     },
     "server_backup": "/opt/watesly/backups/20261208-222554"
   },
   "versions": {
     "backend": "0.28.0",
-    "frontend": "0.33.82",
+    "frontend": "0.33.83",
     "platform_label": "v0.28"
   },
   "sources": {
     "backend": "backend/app/core/config.py → app_version",
     "frontend": "frontend/package.json → version"
   },
-  "commit": "a36a416",
-  "notes": "Wide light pages use #d7e1e6 behind white cards, including the inbox shell. Report averages and campaign totals cover the full period. Automation runs return steps, last run, and delivery only when a message was stored. Campaign ROI stays empty because no cost is recorded."
+  "commit": "afc4ff3",
+  "notes": "Reports open from period summary to chart to the rows behind each number. Campaign reply stays unavailable. Analytics ranks documented notes and keeps the campaign link both ways."
 }
